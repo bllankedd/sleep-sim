@@ -1,0 +1,3374 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Симулятор сна и циркадного ритма</title>
+
+  <!-- Шрифт Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          screens: {
+            desktop: '900px',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+
+    body {
+      background-color: #0f172a;
+      color: #f1f5f9;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+    }
+
+    /* Тонкие скроллбары в стиле Telegram / Discord */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Кастомные ползунки */
+    input[type="range"].app-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 9999px;
+      background: #334155;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"].app-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #f8fafc;
+      border: 3px solid var(--slider-accent, #6366f1);
+      box-shadow: 0 0 10px rgba(0, 0, 0, 0.45);
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    input[type="range"].app-slider::-webkit-slider-thumb:hover,
+    input[type="range"].app-slider::-webkit-slider-thumb:active {
+      transform: scale(1.14);
+      box-shadow: 0 0 14px var(--slider-glow, rgba(99, 102, 241, 0.7));
+    }
+
+    input[type="range"].app-slider::-moz-range-thumb {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #f8fafc;
+      border: 3px solid var(--slider-accent, #6366f1);
+      box-shadow: 0 0 10px rgba(0, 0, 0, 0.45);
+      transition: transform 0.14s ease;
+    }
+
+    /* Переключатель (toggle switch) */
+    .switch-track {
+      position: relative;
+      width: 36px;
+      height: 20px;
+      border-radius: 9999px;
+      background-color: #334155;
+      transition: background-color 0.2s ease;
+      flex-shrink: 0;
+    }
+    .switch-track.checked {
+      background-color: #6366f1;
+    }
+    .switch-thumb {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 9999px;
+      background-color: #f8fafc;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    }
+    .switch-track.checked .switch-thumb {
+      transform: translateX(16px);
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Основная адаптивная оболочка */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+    @media (min-width: 900px) {
+      .app-shell {
+        flex-direction: row;
+      }
+    }
+
+    /* Плавное появление шторки/модального окна отчёта */
+    .report-backdrop {
+      transition: opacity 0.22s ease;
+    }
+    .report-sheet {
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+    }
+  </style>
+</head>
+<body class="font-sans antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
+  <div class="app-shell bg-slate-900">
+
+    <!-- ==================== ЛЕВЫЙ САЙДБАР (ДЕСКТОП >= 900px) ==================== -->
+    <aside class="hidden desktop:flex desktop:flex-col w-[285px] shrink-0 bg-slate-900 border-r border-slate-700/80 h-full select-none">
+      <!-- Шапка сайдбара -->
+      <div class="px-4 py-3.5 border-b border-slate-700/80 flex items-center justify-between gap-2 bg-slate-900/95">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-xl bg-indigo-600/20 border border-indigo-400/30 flex items-center justify-center text-base shrink-0">
+            🌙
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-sm font-bold text-white truncate leading-tight">Симулятор сна</h1>
+            <p class="text-[11px] text-slate-400 truncate">Циркадный ритм · 7 модулей</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Список модулей (в стиле чатов мессенджера) -->
+      <div id="desktopSidebarList" class="flex-1 overflow-y-auto p-2 space-y-1">
+        <!-- Рендерится из JS -->
+      </div>
+
+      <!-- Подсказка внизу сайдбара -->
+      <div class="px-4 py-2.5 border-t border-slate-800 text-[11px] text-slate-500 leading-snug">
+        Включайте нужные факторы тумблерами справа — график и метрики пересчитаются сразу.
+      </div>
+    </aside>
+
+    <!-- ==================== ПРАВАЯ ОСНОВНАЯ ОБЛАСТЬ ==================== -->
+    <main class="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+
+      <!-- ВЕРХНЯЯ СЕКЦИЯ: ВСЕГДА ВИДИМЫЙ ДАШБОРД КАЧЕСТВА СНА + ГРАФИК -->
+      <section id="topDashboardSection" class="shrink-0 flex flex-col bg-[#0b1120] border-b border-slate-700/80 transition-all duration-200">
+
+        <!-- Компактный дашборд: Индекс качества сна (0-100), чистая длительность, главный ограничитель, кнопка отчёта -->
+        <div class="px-3 py-2.5 desktop:px-5 desktop:py-3 border-b border-slate-800/90 bg-slate-900/95 shrink-0">
+          <div class="flex items-center justify-between gap-2.5">
+            <!-- Левая часть: Балл качества сна + статус + ключевые данные -->
+            <div class="flex items-center gap-3 min-w-0">
+              <div
+                id="scoreCircle"
+                class="w-12 h-12 sm:w-13 sm:h-13 rounded-2xl border-2 flex flex-col items-center justify-center shrink-0 transition-colors duration-200"
+              >
+                <span id="scoreValue" class="text-lg sm:text-xl font-bold leading-none tabular-nums">92</span>
+                <span class="text-[9px] uppercase tracking-wider opacity-75 mt-0.5">из 100</span>
+              </div>
+
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span id="statusTitle" class="text-sm sm:text-base font-bold text-white leading-tight truncate">
+                    Отличное восстановление
+                  </span>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap mt-1">
+                  <span class="text-xs text-slate-300 tabular-nums">
+                    Сон: <strong id="cleanDurationValue" class="text-teal-300">8 ч 00 мин</strong>
+                  </span>
+                  <span
+                    id="limiterBadge"
+                    class="hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-medium truncate max-w-[180px] sm:max-w-none"
+                  >
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Правая часть: Кнопка «Подробный отчёт», свернуть график (моб.), сброс -->
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <button
+                id="openReportBtn"
+                type="button"
+                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white text-xs font-semibold shadow-md shadow-indigo-950/50 transition cursor-pointer"
+              >
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                <span class="hidden sm:inline">Подробный отчёт</span>
+                <span class="sm:hidden">Отчёт</span>
+              </button>
+
+              <button
+                id="toggleChartMobileBtn"
+                type="button"
+                title="Свернуть или развернуть график"
+                aria-label="Свернуть или развернуть график"
+                class="desktop:hidden p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
+              >
+                <svg id="toggleChartIcon" class="w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" />
+                </svg>
+              </button>
+
+              <button
+                id="resetBtn"
+                type="button"
+                title="Сбросить все настройки"
+                aria-label="Сбросить все настройки"
+                class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-400 hover:text-white transition cursor-pointer"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Интерактивный 24-часовой график (18:00 – 18:00) -->
+        <div id="chartCollapsible" class="flex flex-col">
+          <div id="chartWrapper" class="relative h-[25vh] min-h-[145px] max-h-[210px] desktop:h-[30vh] desktop:min-h-[185px] desktop:max-h-[270px] w-full select-none touch-none px-1 desktop:px-3 pt-1">
+            <canvas id="circadianCanvas" class="w-full h-full block"></canvas>
+
+            <!-- Всплывающая подсказка графика (crosshair tooltip) -->
+            <div
+              id="chartTooltip"
+              class="pointer-events-none absolute top-2 left-2 opacity-0 transition-opacity duration-100 bg-slate-950/95 border border-slate-700 rounded-xl px-3 py-2 shadow-2xl text-[11px] space-y-1 z-20 min-w-[165px] max-w-[235px]"
+            >
+            </div>
+          </div>
+
+          <!-- Легенда активных слоёв -->
+          <div id="chartLegend" class="px-3 py-1.5 desktop:px-5 border-t border-slate-800/70 bg-slate-900/70 flex items-center gap-3 overflow-x-auto no-scrollbar text-[11px] text-slate-400 shrink-0">
+            <!-- Рендерится динамически -->
+          </div>
+        </div>
+      </section>
+
+      <!-- МОБИЛЬНАЯ ЛЕНТА ВКЛАДОК (< 900px) -->
+      <nav class="desktop:hidden shrink-0 bg-slate-900 border-b border-slate-700/80 px-2 py-2 overflow-x-auto no-scrollbar">
+        <div id="mobileTabBar" class="flex items-center gap-1.5 w-max">
+          <!-- Рендерится из JS -->
+        </div>
+      </nav>
+
+      <!-- НИЖНЯЯ СЕКЦИЯ: НАСТРОЙКИ ВЫБРАННОГО МОДУЛЯ (НЕЗАВИСИМЫЙ СКРОЛЛ) -->
+      <section class="flex-1 min-h-0 overflow-y-auto bg-slate-900 p-4 desktop:p-6">
+        <div id="moduleDetailContainer" class="max-w-3xl mx-auto space-y-4 pb-6">
+          <!-- Рендерится динамически -->
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ==================== МОДАЛЬНОЕ ОКНО / ШТОРКА «ПОДРОБНЫЙ ОТЧЁТ» ==================== -->
+  <div
+    id="reportModal"
+    class="fixed inset-0 z-40 hidden items-end sm:items-center justify-center bg-slate-950/80 backdrop-blur-sm report-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="reportModalTitle"
+  >
+    <div
+      id="reportSheet"
+      class="report-sheet w-full sm:max-w-2xl max-h-[94dvh] sm:max-h-[88vh] bg-slate-900 border-t sm:border border-slate-700/90 rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+    >
+      <!-- Шапка отчёта -->
+      <div class="px-4 py-3.5 sm:px-6 border-b border-slate-800 flex items-center justify-between gap-3 bg-slate-900/95 shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="text-lg">📊</span>
+          <h2 id="reportModalTitle" class="text-base sm:text-lg font-bold text-white truncate">Подробный отчёт сна</h2>
+        </div>
+        <button
+          id="closeReportBtn"
+          type="button"
+          aria-label="Закрыть отчёт"
+          class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Прокручиваемое содержимое отчёта -->
+      <div id="reportBody" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+        <!-- Рендерится динамически -->
+      </div>
+
+      <!-- Кнопки шеринга внизу отчёта -->
+      <div class="px-4 py-3 sm:px-6 border-t border-slate-800 bg-slate-900/95 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+        <button
+          id="copyReportTextBtn"
+          type="button"
+          class="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white text-xs sm:text-sm font-semibold shadow-md shadow-indigo-950/50 transition cursor-pointer"
+        >
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+          <span>Скопировать текст отчёта</span>
+        </button>
+        <button
+          id="copyShareLinkBtn"
+          type="button"
+          class="sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white text-xs sm:text-sm font-semibold transition cursor-pointer"
+        >
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+          </svg>
+          <span>Скопировать ссылку</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Глобальный поповер для интерактивных подсказок (?) -->
+  <div
+    id="infoPopover"
+    role="tooltip"
+    class="fixed z-50 hidden max-w-[290px] rounded-xl bg-slate-950/95 border border-indigo-400/40 px-3.5 py-2.5 text-xs text-slate-200 leading-relaxed shadow-2xl shadow-black/70 pointer-events-auto"
+  >
+    <div id="infoPopoverText"></div>
+  </div>
+
+  <!-- Уведомление (Toast) -->
+  <div
+    id="toast"
+    role="status"
+    aria-live="polite"
+    class="fixed bottom-4 right-4 translate-y-12 opacity-0 pointer-events-none transition-all duration-300 z-50 px-4 py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-semibold text-xs sm:text-sm shadow-2xl flex items-center gap-2"
+  >
+    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+    </svg>
+    <span id="toastText">Скопировано!</span>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. КОНСТАНТЫ, СПРАВОЧНИКИ И НАЧАЛЬНОЕ СОСТОЯНИЕ
+      // =========================================================================
+      const AXIS_START = 18.0; // 18:00
+      const AXIS_END = 42.0;   // 18:00 следующего дня
+      const SIGMA = 2.4;       // Ширина колокола мелатонина (часы)
+      const BASE_PEAK = 27.0;  // 03:00 для среднего хронотипа
+      const CAFFEINE_HALF_LIFE = 5.0; // Период полувыведения кофеина (часы)
+
+      const MODULES = [
+        { id: 'sleep',    icon: '🌙', name: 'Сон и ритм',         alwaysOn: true },
+        { id: 'workout',  icon: '🏋️', name: 'Физ. нагрузки',      alwaysOn: false },
+        { id: 'caffeine', icon: '☕', name: 'Кофеин',             alwaysOn: false },
+        { id: 'meals',    icon: '🍽️', name: 'Питание',            alwaysOn: false },
+        { id: 'light',    icon: '☀️', name: 'Свет и экраны',      alwaysOn: false },
+        { id: 'cortisol', icon: '⚡', name: 'Кортизол и стресс',  alwaysOn: false },
+        { id: 'jetlag',   icon: '✈️', name: 'Социальный джетлаг', alwaysOn: false },
+      ];
+
+      // Типы тренировок
+      const WORKOUT_TYPES = [
+        {
+          id: 'strength',
+          label: 'Силовая',
+          short: 'Зал, веса',
+          cutoff: 2.5,
+          delay: 0.50,
+          n3Cut: 0.12,
+          n3Boost: 0.08,
+          cortBump: 10,
+          tip: 'Высокая нагрузка на мышцы и ЦНС: усиливает потребность в глубоком сне (N3). Если заканчивается менее чем за 2.5 ч до сна — задерживает засыпание и режет N3.'
+        },
+        {
+          id: 'cardio',
+          label: 'Кардио',
+          short: 'Бег, вело',
+          cutoff: 1.5,
+          delay: 0.30,
+          n3Cut: 0.06,
+          n3Boost: 0.04,
+          cortBump: 6,
+          tip: 'Умеренный подъём температуры тела. Если заканчивается менее чем за 1.5 ч до отбоя — даёт лёгкую задержку засыпания.'
+        },
+        {
+          id: 'hiit',
+          label: 'ВИИТ / Интенсивная',
+          short: 'Кроссфит, спринт',
+          cutoff: 3.0,
+          delay: 0.70,
+          n3Cut: 0.16,
+          n3Boost: 0.06,
+          cortBump: 26,
+          tip: 'Сильный выброс кортизола и адреналина. Если заканчивается менее чем за 3 ч до сна — заметно мешает уснуть и поднимает вечерний кортизол.'
+        },
+        {
+          id: 'light',
+          label: 'Лёгкая / Растяжка',
+          short: 'Йога, ходьба',
+          cutoff: 0.0,
+          delay: 0.0,
+          n3Cut: 0.0,
+          n3Boost: 0.04,
+          cortBump: 0,
+          tip: 'Не задерживает засыпание даже за 30 минут до сна — наоборот, помогает сбросить мышечное напряжение.'
+        }
+      ];
+
+      // Строгий список напитков с кофеином (без чая и предтрена)
+      const CAFFEINE_DRINKS = [
+        { id: 'espresso',   label: 'Эспрессо',          mg: 80 },
+        { id: 'cappuccino', label: 'Капучино',          mg: 80 },
+        { id: 'latte',      label: 'Латте',             mg: 80 },
+        { id: 'raf',        label: 'Раф',               mg: 80 },
+        { id: 'flatwhite',  label: 'Флэт уайт',         mg: 150 },
+        { id: 'energy330',  label: 'Энергетик 0.33 л',  mg: 100 },
+        { id: 'energy500',  label: 'Энергетик 0.5 л',   mg: 160 },
+      ];
+
+      // Категории стресса (вкладка «Кортизол и стресс»)
+      const STRESS_LEVELS = [
+        {
+          id: 'light',
+          label: 'Фоновый / лёгкий',
+          short: 'Обычный тонус',
+          desc: 'Нормальная кривая кортизола, без штрафов к сну.',
+          tip: 'Обычный рабочий тонус (эустресс) сам по себе не разрушает сон — к вечеру нервная система спокойно переключается на отдых.'
+        },
+        {
+          id: 'moderate',
+          label: 'Умеренный',
+          short: 'Дедлайны, мысли',
+          desc: 'Неполный вечерний спад кортизола, задержка засыпания ~15–20 мин, умеренное снижение N3.',
+          tip: 'Напряжённый день и поток мыслей вечером не дают кортизолу опуститься до минимума: заснуть сложнее, а глубокий сон немного урезается.'
+        },
+        {
+          id: 'severe',
+          label: 'Сильный',
+          short: 'Тревога, перегруз',
+          desc: 'Вечерний «хвост» кортизола заходит на сон, задержка 30–60 мин, падение N3/REM и риск раннего пробуждения.',
+          tip: 'Острый стресс держит симпатическую нервную систему в режиме тревоги всю ночь: тяжело уснуть, сон рваный, а ранний всплеск кортизола может разбудить за 1–1.5 ч до будильника.'
+        }
+      ];
+
+      function createDefaultState() {
+        return {
+          selectedModule: 'sleep',
+          sleep: {
+            chronotype: 0,      // -1.5, 0, 2.0
+            bedtime: 23.5,      // 23:30 (20.0 .. 28.0)
+            wakeTime: 31.5,     // 07:30 (28.0 .. 37.0)
+          },
+          workout: {
+            enabled: false,
+            showPeakWindow: true,
+            trainingEnabled: true,
+            start: 18.0,        // 18:00 (06:00 .. 23:30)
+            end: 19.25,         // 19:15 (06:30 .. 00:30)
+            type: 'strength',   // 'strength' | 'cardio' | 'hiit' | 'light'
+            workEnabled: false,
+            workStart: 8.0,     // 08:00
+            workEnd: 17.0,      // 17:00
+            workLoad: 'moderate', // 'moderate' | 'heavy'
+          },
+          caffeine: {
+            enabled: false,
+            doses: [
+              { id: 1, time: 9.5,  drinkId: 'cappuccino', mg: 80,  label: 'Капучино' },
+              { id: 2, time: 15.0, drinkId: 'flatwhite',  mg: 150, label: 'Флэт уайт' },
+            ],
+          },
+          meals: {
+            enabled: false,
+            breakfast: 8.5,     // 08:30 (06:00 .. 15:00)
+            dinner: 20.0,       // 20:00 (15:00 .. 23:30)
+          },
+          light: {
+            enabled: false,
+            morningLight: true,
+            morningPhone: false,
+            morningPhoneMin: 0,  // 0 (Выкл) | 15 | 30 | 60
+            eveningScreens: true,
+            blackout: true,
+          },
+          cortisol: {
+            enabled: false,
+            stress: 'light',       // 'light' | 'moderate' | 'severe'
+            eveningTrigger: false, // стрессовый триггер за 1-2 ч до сна
+          },
+          jetlag: {
+            enabled: false,
+            wkndBed: 25.5,      // 01:30
+            wkndWake: 34.5,     // 10:30
+          },
+        };
+      }
+
+      let state = createDefaultState();
+
+      // Плавная интерполяция для анимации графика
+      const anim = {
+        bedtime: state.sleep.bedtime,
+        wakeTime: state.sleep.wakeTime,
+        chronotype: state.sleep.chronotype,
+        melAmp: 1.0,
+        melShift: 0.0,
+        onsetDelay: 0.0,
+        earlyWakeRisk: 0.0,
+        wkndBed: state.jetlag.wkndBed,
+        wkndWake: state.jetlag.wkndWake,
+      };
+
+      const pointer = {
+        active: false,
+        time: null,
+      };
+
+      let lastMetrics = null;
+      let toastTimer = null;
+      let mobileChartCollapsed = false;
+
+      // Кэш элементов DOM
+      const els = {
+        desktopSidebarList: document.getElementById('desktopSidebarList'),
+        mobileTabBar: document.getElementById('mobileTabBar'),
+        moduleDetailContainer: document.getElementById('moduleDetailContainer'),
+        scoreCircle: document.getElementById('scoreCircle'),
+        scoreValue: document.getElementById('scoreValue'),
+        statusTitle: document.getElementById('statusTitle'),
+        cleanDurationValue: document.getElementById('cleanDurationValue'),
+        limiterBadge: document.getElementById('limiterBadge'),
+        chartCollapsible: document.getElementById('chartCollapsible'),
+        toggleChartMobileBtn: document.getElementById('toggleChartMobileBtn'),
+        toggleChartIcon: document.getElementById('toggleChartIcon'),
+        chartLegend: document.getElementById('chartLegend'),
+        canvas: document.getElementById('circadianCanvas'),
+        chartWrapper: document.getElementById('chartWrapper'),
+        chartTooltip: document.getElementById('chartTooltip'),
+        openReportBtn: document.getElementById('openReportBtn'),
+        reportModal: document.getElementById('reportModal'),
+        reportBody: document.getElementById('reportBody'),
+        closeReportBtn: document.getElementById('closeReportBtn'),
+        copyReportTextBtn: document.getElementById('copyReportTextBtn'),
+        copyShareLinkBtn: document.getElementById('copyShareLinkBtn'),
+        resetBtn: document.getElementById('resetBtn'),
+        toast: document.getElementById('toast'),
+        toastText: document.getElementById('toastText'),
+        infoPopover: document.getElementById('infoPopover'),
+        infoPopoverText: document.getElementById('infoPopoverText'),
+      };
+
+      const ctx = els.canvas.getContext('2d');
+
+      // =========================================================================
+      // 2. УТИЛИТЫ ВРЕМЕНИ, ФОРМАТИРОВАНИЯ И ПОДСКАЗОК (?)
+      // =========================================================================
+
+      function formatClock(hourVal) {
+        const norm = ((hourVal % 24) + 24) % 24;
+        let h = Math.floor(norm);
+        let m = Math.round((norm - h) * 60);
+        if (m === 60) {
+          m = 0;
+          h = (h + 1) % 24;
+        }
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      }
+
+      function formatDuration(hours) {
+        const totalMin = Math.max(0, Math.round(hours * 60));
+        const h = Math.floor(totalMin / 60);
+        const m = totalMin % 60;
+        if (h === 0) return `${m} мин`;
+        return `${h} ч ${String(m).padStart(2, '0')} мин`;
+      }
+
+      function clockToAxis(h24) {
+        const norm = ((h24 % 24) + 24) % 24;
+        return norm < AXIS_START ? norm + 24 : norm;
+      }
+
+      /** Возвращает видимые на оси [18..42] отрезки для интервала [startVal, endVal] */
+      function getAxisSegments(startVal, endVal) {
+        const segs = [];
+        const len = endVal - startVal;
+        if (len <= 0) return segs;
+        let s = startVal;
+        while (s >= AXIS_END) s -= 24;
+        while (s < AXIS_START - 24) s += 24;
+
+        [-24, 0, 24].forEach((offset) => {
+          const a = Math.max(AXIS_START, s + offset);
+          const b = Math.min(AXIS_END, s + len + offset);
+          if (b - a > 0.02) {
+            segs.push([a, b]);
+          }
+        });
+        return segs;
+      }
+
+      /** Часы вперёд от fromClock до toClock (0..24) */
+      function hoursBetween(fromClock, toClock) {
+        return (((toClock - fromClock) % 24) + 24) % 24;
+      }
+
+      function getChronoName(offset) {
+        if (offset <= -1) return 'Жаворонок';
+        if (offset >= 1) return 'Сова';
+        return 'Средний';
+      }
+
+      function escapeAttr(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/"/g, '&quot;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      }
+
+      /** Интерактивная иконка подсказки (?) */
+      function infoBtn(text) {
+        return `<button type="button" data-tip="${escapeAttr(text)}" aria-label="Пояснение" class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-slate-700/80 hover:bg-indigo-500/40 text-slate-300 hover:text-white text-[10px] font-bold transition cursor-pointer align-middle ml-1 shrink-0">?</button>`;
+      }
+
+      /** Карточка «Как это работает» внизу каждой вкладки */
+      function howItWorksCard(title, paragraphs) {
+        return `
+          <div class="mt-5 rounded-2xl bg-slate-800/40 border border-slate-700/60 p-4 space-y-2">
+            <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-300">
+              <span>💡</span>
+              <span>Как это работает: ${title}</span>
+            </div>
+            <div class="space-y-1.5 text-xs sm:text-[13px] text-slate-300/90 leading-relaxed">
+              ${paragraphs.map((p) => `<p>${p}</p>`).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      // Управление глобальным поповером (?)
+      let activeTipBtn = null;
+
+      function showInfoPopover(btn) {
+        const text = btn.dataset.tip;
+        if (!text) return;
+        activeTipBtn = btn;
+        els.infoPopoverText.textContent = text;
+        els.infoPopover.classList.remove('hidden');
+
+        const btnRect = btn.getBoundingClientRect();
+        const popRect = els.infoPopover.getBoundingClientRect();
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+
+        let left = btnRect.left + btnRect.width / 2 - popRect.width / 2;
+        left = Math.max(10, Math.min(vw - popRect.width - 10, left));
+
+        let top = btnRect.bottom + 8;
+        if (top + popRect.height > vh - 10) {
+          top = Math.max(10, btnRect.top - popRect.height - 8);
+        }
+
+        els.infoPopover.style.left = `${left}px`;
+        els.infoPopover.style.top = `${top}px`;
+      }
+
+      function hideInfoPopover() {
+        activeTipBtn = null;
+        els.infoPopover.classList.add('hidden');
+      }
+
+      document.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-tip]');
+        if (btn) {
+          e.stopPropagation();
+          if (activeTipBtn === btn) hideInfoPopover();
+          else showInfoPopover(btn);
+        } else if (!e.target.closest('#infoPopover')) {
+          hideInfoPopover();
+        }
+      });
+
+      document.addEventListener('mouseover', (e) => {
+        if (window.matchMedia('(hover: hover)').matches) {
+          const btn = e.target.closest('[data-tip]');
+          if (btn) showInfoPopover(btn);
+        }
+      });
+
+      document.addEventListener('mouseout', (e) => {
+        if (window.matchMedia('(hover: hover)').matches) {
+          const btn = e.target.closest('[data-tip]');
+          if (btn && activeTipBtn === btn) hideInfoPopover();
+        }
+      });
+
+      // =========================================================================
+      // 3. ФИЗИОЛОГИЧЕСКИЕ МОДЕЛИ
+      // =========================================================================
+
+      function getWorkoutTypeObj() {
+        return WORKOUT_TYPES.find((t) => t.id === state.workout.type) || WORKOUT_TYPES[0];
+      }
+
+      /** Модификаторы мелатонина от света и экранов */
+      function getMelatoninModifiers() {
+        let amp = 1.0;
+        let shift = 0.0;
+        if (state.light.enabled) {
+          if (state.light.morningLight) {
+            amp += 0.08;
+          }
+          if (state.light.eveningScreens) {
+            amp *= 0.72; // -28% амплитуды
+            shift += 0.75; // сдвиг вправо на 45 минут
+          }
+        }
+        return { amp: Math.min(1.08, amp), shift };
+      }
+
+      /** Уровень мелатонина (0..100%) в момент t на оси [18..42] */
+      function getMelatoninAt(t, chrono, amp, shift) {
+        const peak = BASE_PEAK + chrono + shift;
+        const z = (t - peak) / SIGMA;
+        let val = 100 * amp * Math.exp(-0.5 * z * z);
+
+        // Если блэкаут выключен, дневной свет после 06:30 (30.5) подавляет остаточный утренний мелатонин
+        if (state.light.enabled && !state.light.blackout && t > 30.5 && t < 41.0) {
+          const daylightDrop = Math.min(0.65, (t - 30.5) * 0.25);
+          val *= (1 - daylightDrop);
+        }
+
+        if (val < 1.8) return 0;
+        return Math.min(100, val);
+      }
+
+      /** Уровень кортизола (0..100%) в момент t на оси [18..42] */
+      function getCortisolAt(t, wakeTime) {
+        const dt = (((t - wakeTime) % 24) + 24) % 24;
+        let val = 13;
+
+        if (dt <= 0.65) {
+          // CAR (реакция пробуждения кортизола): пик через 35-40 мин
+          val = 48 + 52 * Math.sin((dt / 0.65) * (Math.PI / 2));
+        } else if (dt <= 16.5) {
+          const x = dt - 0.65;
+          val = 13 + 87 * Math.exp(-x / 4.8);
+        } else if (dt <= 20.5) {
+          val = 13 - 2 * Math.sin(((dt - 16.5) / 4.0) * Math.PI);
+        } else {
+          const preWake = (dt - 20.5) / 3.5;
+          val = 13 + 35 * (preWake * preWake);
+        }
+
+        // Стресс: уплощение вечернего спада и «хвост» кортизола, заходящий в зону сна
+        if (state.cortisol.enabled) {
+          const stress = state.cortisol.stress;
+          if (stress === 'moderate') {
+            // Неполный вечерний спад (10..21 ч после подъёма)
+            const eveningBell = Math.exp(-0.5 * Math.pow((dt - 15.0) / 3.4, 2));
+            val += 16 * eveningBell + 4;
+          } else if (stress === 'severe') {
+            // Выраженный вечерний хвост, заходящий на сон + ранний предпробуждающий подъём
+            const tailBell = Math.exp(-0.5 * Math.pow((dt - 16.2) / 3.6, 2));
+            const earlyRise = dt > 19.0 ? 22 * Math.pow((dt - 19.0) / 5.0, 1.5) : 0;
+            val += 30 * tailBell + earlyRise + 8;
+          }
+
+          // Стрессовый триггер за 1-2 часа до сна
+          if (state.cortisol.eveningTrigger) {
+            const triggerCenter = state.sleep.bedtime - 1.0;
+            let dist = Math.abs(t - triggerCenter);
+            if (dist > 12) dist = 24 - dist;
+            if (dist < 4.5) {
+              val += 24 * Math.exp(-0.5 * Math.pow(dist / 1.35, 2));
+            }
+          }
+        }
+
+        // Утреннее залипание в телефоне усиливает ранний стрессовый всплеск кортизола
+        if (state.light.enabled && state.light.morningPhoneMin > 0 && dt >= 0 && dt <= 2.0) {
+          const phoneStress = state.light.morningPhoneMin === 60 ? 12 : (state.light.morningPhoneMin === 30 ? 8 : 5);
+          const bell = Math.exp(-0.5 * Math.pow((dt - 0.5) / 0.55, 2));
+          val += phoneStress * bell;
+        }
+
+        // Тяжёлая физическая работа усиливает послеобеденный спад энергии/тонуса (7-9 ч после подъёма)
+        if (state.workout.enabled && state.workout.workEnabled && dt >= 6.0 && dt <= 10.5) {
+          const dipDepth = state.workout.workLoad === 'heavy' ? 11 : 5;
+          const dipBell = Math.exp(-0.5 * Math.pow((dt - 7.8) / 1.1, 2));
+          val -= dipDepth * dipBell;
+        }
+
+        // Поздняя интенсивная тренировка (особенно ВИИТ) даёт вечерний всплеск кортизола
+        if (state.workout.enabled && state.workout.trainingEnabled) {
+          const wType = getWorkoutTypeObj();
+          if (wType.cortBump > 0) {
+            const wEndAxis = clockToAxis(state.workout.end);
+            const distFromEnd = Math.abs(t - wEndAxis);
+            if (distFromEnd < 2.5) {
+              val += wType.cortBump * Math.exp(-0.5 * Math.pow(distFromEnd / 0.8, 2));
+            }
+          }
+        }
+
+        return Math.max(5, Math.min(100, val));
+      }
+
+      /** Концентрация кофеина (мг) в момент t на оси [18..42] */
+      function getCaffeineAt(t) {
+        if (!state.caffeine.doses || state.caffeine.doses.length === 0) return 0;
+        let total = 0;
+        for (const d of state.caffeine.doses) {
+          const doseAxis = clockToAxis(d.time);
+          for (const shift of [-24, 0]) {
+            const dt = t - (doseAxis + shift);
+            if (dt >= 0 && dt < 24) {
+              total += d.mg * Math.pow(0.5, dt / CAFFEINE_HALF_LIFE);
+            }
+          }
+        }
+        return total;
+      }
+
+      /** Комплексный пересчёт всех метрик, фаз сна, индекса качества (0-100) и рекомендаций */
+      function computeAllMetrics() {
+        const { bedtime, wakeTime, chronotype } = state.sleep;
+        const { amp, shift } = getMelatoninModifiers();
+        const peakHour = BASE_PEAK + chronotype + shift;
+        const rawDuration = Math.max(1.0, wakeTime - bedtime);
+
+        // Рекомендуемая длительность сна (тяжёлая физ. работа повышает норму на +0.5 ч)
+        let recSleepMin = 7.0;
+        let recSleepMax = 9.0;
+        if (state.workout.enabled && state.workout.workEnabled) {
+          if (state.workout.workLoad === 'heavy') {
+            recSleepMin = 7.5;
+            recSleepMax = 9.5;
+          } else {
+            recSleepMin = 7.25;
+            recSleepMax = 9.25;
+          }
+        }
+
+        // 1. Кофеин к моменту отбоя
+        const caffeineAtBed = state.caffeine.enabled ? getCaffeineAt(bedtime) : 0;
+        const caffeineHigh = state.caffeine.enabled && caffeineAtBed > 50;
+
+        // 2. Тренировка и физическая работа
+        const wType = getWorkoutTypeObj();
+        let workoutHoursBeforeBed = null;
+        let workoutLate = false;
+        let workoutDuration = Math.max(0.5, state.workout.end - state.workout.start);
+
+        if (state.workout.enabled && state.workout.trainingEnabled) {
+          let gap = hoursBetween(state.workout.end, bedtime);
+          if (gap > 20) gap = 0;
+          workoutHoursBeforeBed = gap;
+          if (wType.cutoff > 0 && gap < wType.cutoff) {
+            workoutLate = true;
+          }
+        }
+
+        const workDuration = Math.max(1.0, state.workout.workEnd - state.workout.workStart);
+
+        // 3. Питание
+        let eatingWindow = 0;
+        let dinnerBeforeBed = null;
+        let dinnerLate = false;
+        if (state.meals.enabled) {
+          eatingWindow = hoursBetween(state.meals.breakfast, state.meals.dinner);
+          let gap = hoursBetween(state.meals.dinner, bedtime);
+          if (gap > 21) gap = 0;
+          dinnerBeforeBed = gap;
+          if (gap < 2.0) {
+            dinnerLate = true;
+          }
+        }
+
+        // 4. Стресс и вечерний кортизол
+        const stressLevel = state.cortisol.enabled ? state.cortisol.stress : 'light';
+        const eveningTrigger = state.cortisol.enabled && state.cortisol.eveningTrigger;
+        const eveningCortisol = Math.round(getCortisolAt(bedtime, wakeTime));
+
+        // 5. Задержка засыпания (onsetDelay) и риск раннего пробуждения (earlyWakeRisk)
+        let onsetDelay = 0;
+        if (workoutLate) onsetDelay += wType.delay;
+        if (caffeineHigh) {
+          onsetDelay += Math.min(0.75, ((caffeineAtBed - 50) / 140) * 0.65 + 0.18);
+        }
+        if (state.light.enabled && state.light.eveningScreens) {
+          onsetDelay += 0.25;
+        }
+        if (stressLevel === 'moderate') {
+          onsetDelay += 0.30; // ~18 мин
+        } else if (stressLevel === 'severe') {
+          onsetDelay += 0.70; // ~42 мин
+        }
+        if (eveningTrigger) {
+          onsetDelay += stressLevel === 'severe' ? 0.30 : 0.35; // дополнительно +18..21 мин
+        }
+        if (state.workout.enabled && state.workout.trainingEnabled && wType.id === 'light') {
+          onsetDelay = Math.max(0, onsetDelay - 0.08);
+        }
+
+        let earlyWakeRisk = 0;
+        if (stressLevel === 'severe') {
+          earlyWakeRisk = eveningTrigger ? 1.25 : 1.0; // 1.0–1.25 ч до будильника
+        }
+
+        // Ограничиваем суммарные потери, чтобы чистая длительность оставалась реалистичной
+        const maxLoss = Math.max(0, rawDuration - 0.75);
+        if (onsetDelay + earlyWakeRisk > maxLoss && (onsetDelay + earlyWakeRisk) > 0) {
+          const scale = maxLoss / (onsetDelay + earlyWakeRisk);
+          onsetDelay *= scale;
+          earlyWakeRisk *= scale;
+        }
+
+        const effectiveBed = bedtime + onsetDelay;
+        const effectiveWake = wakeTime - earlyWakeRisk;
+        const effectiveDuration = Math.max(0.5, effectiveWake - effectiveBed);
+
+        // 6. Покрытие пика мелатонина
+        const step = 0.05;
+        let baseTotalArea = 0;
+        let sleepArea = 0;
+        for (let t = AXIS_START; t < AXIS_END; t += step) {
+          const mid = t + step * 0.5;
+          const refM = getMelatoninAt(mid, chronotype, 1.0, 0.0);
+          const actualM = getMelatoninAt(mid, chronotype, amp, shift);
+          baseTotalArea += refM * step;
+          if (mid >= effectiveBed && mid <= effectiveWake) {
+            sleepArea += actualM * step;
+          }
+        }
+        const melatoninCoverage = baseTotalArea > 0
+          ? Math.min(100, Math.round((sleepArea / baseTotalArea) * 100))
+          : 0;
+
+        // 7. Глубокий сон (N3)
+        const firstThirdEnd = effectiveBed + effectiveDuration / 3;
+        let melSum = 0;
+        let melCnt = 0;
+        for (let t = effectiveBed; t < firstThirdEnd; t += 0.1) {
+          melSum += getMelatoninAt(t, chronotype, amp, shift);
+          melCnt++;
+        }
+        const avgFirstThirdMel = melCnt > 0 ? melSum / melCnt : 0;
+        const n3CircadianFactor = 0.55 + 0.50 * Math.min(1, avgFirstThirdMel / 68);
+
+        let n3Mult = 1.0;
+        if (state.workout.enabled && state.workout.trainingEnabled) {
+          if (workoutLate) n3Mult *= (1 - wType.n3Cut);
+          else n3Mult *= (1 + wType.n3Boost);
+        }
+        if (state.workout.enabled && state.workout.workEnabled) {
+          n3Mult *= (state.workout.workLoad === 'heavy' ? 1.10 : 1.04);
+        }
+        if (caffeineHigh) {
+          const cafCut = Math.min(0.28, ((caffeineAtBed - 50) / 170) * 0.25 + 0.06);
+          n3Mult *= (1 - cafCut);
+        }
+        if (dinnerLate) n3Mult *= 0.90;
+        if (stressLevel === 'moderate') n3Mult *= 0.90;
+        else if (stressLevel === 'severe') n3Mult *= 0.78;
+        if (eveningTrigger) n3Mult *= 0.93;
+
+        const n3Base = 1.90 * (1 - Math.exp(-effectiveDuration / 3.4));
+        const n3Hours = Math.max(0.2, Math.min(effectiveDuration * 0.34, n3Base * n3CircadianFactor * n3Mult));
+        const n3Pct = Math.round((n3Hours / effectiveDuration) * 100);
+
+        // 8. Быстрый сон (REM)
+        const secondHalfStart = effectiveBed + effectiveDuration * 0.5;
+        const remPeakCenter = peakHour + 2.2;
+        let remOverlap = 0;
+        let remCnt = 0;
+        for (let t = secondHalfStart; t < effectiveWake; t += 0.1) {
+          const dist = (t - remPeakCenter) / 3.0;
+          remOverlap += Math.exp(-0.5 * dist * dist);
+          remCnt++;
+        }
+        const remCircadianFactor = 0.60 + 0.45 * (remCnt > 0 ? remOverlap / remCnt : 0);
+        let remBaseRatio = 0.24;
+        if (effectiveDuration <= 4.0) remBaseRatio = 0.10;
+        else if (effectiveDuration < 6.5) remBaseRatio = 0.10 + ((effectiveDuration - 4.0) / 2.5) * 0.085;
+        else if (effectiveDuration <= 9.0) remBaseRatio = 0.185 + ((effectiveDuration - 6.5) / 2.5) * 0.065;
+
+        const morningLightFrag = state.light.enabled && !state.light.blackout && effectiveWake > 30.5;
+        let remPenalty = 1.0;
+        if (morningLightFrag) {
+          const extraMorningHours = Math.min(4.5, effectiveWake - 30.5);
+          remPenalty *= (1 - 0.05 * extraMorningHours);
+        }
+        if (stressLevel === 'severe') {
+          remPenalty *= 0.84; // Фрагментация REM при сильном стрессе
+        } else if (stressLevel === 'moderate') {
+          remPenalty *= 0.95;
+        }
+
+        const remHours = Math.max(0.2, Math.min(effectiveDuration * 0.30, effectiveDuration * remBaseRatio * remCircadianFactor * remPenalty));
+        const remPct = Math.round((remHours / effectiveDuration) * 100);
+
+        // 9. Социальный джетлаг
+        let jetlagShift = 0;
+        if (state.jetlag.enabled) {
+          const weekdayMid = (bedtime + wakeTime) / 2;
+          const wkndMid = (state.jetlag.wkndBed + state.jetlag.wkndWake) / 2;
+          jetlagShift = Math.abs(wkndMid - weekdayMid);
+        }
+
+        // 10. Утренний фокус (0..100%)
+        let morningFocus = 92;
+        if (effectiveDuration < recSleepMin) {
+          morningFocus -= Math.round((recSleepMin - effectiveDuration) * 14);
+        }
+        if (melatoninCoverage < 70) {
+          morningFocus -= Math.round((70 - melatoninCoverage) * 0.35);
+        }
+        if (state.light.enabled) {
+          if (state.light.morningPhoneMin > 0) {
+            const penalty = state.light.morningPhoneMin === 60 ? 24 : (state.light.morningPhoneMin === 30 ? 15 : 8);
+            morningFocus -= penalty;
+          }
+          if (!state.light.morningLight) {
+            morningFocus -= 8;
+          }
+        }
+        if (stressLevel === 'moderate') morningFocus -= 7;
+        else if (stressLevel === 'severe') morningFocus -= 16;
+        if (state.jetlag.enabled && jetlagShift >= 1.5) {
+          morningFocus -= Math.min(18, Math.round(jetlagShift * 5));
+        }
+        morningFocus = Math.max(20, Math.min(100, morningFocus));
+
+        // 11. РАСЧЁТ ИНДЕКСА «КАЧЕСТВО СНА» (0–100) И ПОШАГОВОЙ РАЗБИВКИ
+        let score = 100;
+        const breakdown = [];
+
+        if (effectiveDuration < recSleepMin) {
+          const pen = Math.min(38, Math.round((recSleepMin - effectiveDuration) * 14));
+          if (pen > 0) {
+            score -= pen;
+            breakdown.push({
+              badge: 'Недосып',
+              label: 'Недостаток чистой длительности сна',
+              delta: -pen,
+              detail: `Чистый сон ${formatDuration(effectiveDuration)} при вашей норме ${recSleepMin}–${recSleepMax} ч.`,
+            });
+          }
+        } else if (effectiveDuration > recSleepMax + 1.2) {
+          score -= 5;
+          breakdown.push({
+            badge: 'Избыток сна',
+            label: 'Слишком длинный сон (> нормы)',
+            delta: -5,
+            detail: 'Сильный избыток сна может вызывать дневную вялость и сбивать давление сна к вечеру.',
+          });
+        } else {
+          breakdown.push({
+            badge: null,
+            label: 'Оптимальная длительность сна',
+            delta: 0,
+            detail: `${formatDuration(effectiveDuration)} укладывается в вашу норму (${recSleepMin}–${recSleepMax} ч).`,
+          });
+        }
+
+        if (melatoninCoverage < 80) {
+          const pen = Math.min(20, Math.round((80 - melatoninCoverage) * 0.35));
+          if (pen > 0) {
+            score -= pen;
+            breakdown.push({
+              badge: 'Сдвиг биоритма',
+              label: 'Неполное совпадение с пиком мелатонина',
+              delta: -pen,
+              detail: `Покрытие пика мелатонина ${melatoninCoverage}% (пик ~${formatClock(peakHour)}).`,
+            });
+          }
+        }
+
+        if (stressLevel === 'moderate') {
+          score -= 9;
+          breakdown.push({
+            badge: 'Вечерний кортизол',
+            label: 'Умеренный стресс',
+            delta: -9,
+            detail: 'Неполный спад кортизола к вечеру: задержка засыпания ~18 мин и снижение N3.',
+          });
+        } else if (stressLevel === 'severe') {
+          score -= 22;
+          breakdown.push({
+            badge: 'Сильный стресс',
+            label: 'Сильный стресс и высокий кортизол',
+            delta: -22,
+            detail: `Вечерний «хвост» кортизола, фрагментация REM и риск раннего пробуждения (−${formatDuration(earlyWakeRisk)}).`,
+          });
+        }
+
+        if (eveningTrigger) {
+          score -= 7;
+          breakdown.push({
+            badge: 'Вечерний триггер',
+            label: 'Стрессовый триггер за 1–2 ч до сна',
+            delta: -7,
+            detail: 'Рабочие чаты, конфликт или тяжёлые новости перед отбоем резко поднимают предсонный кортизол.',
+          });
+        }
+
+        if (caffeineHigh) {
+          const pen = Math.min(20, Math.round((caffeineAtBed - 50) / 8) + 4);
+          score -= pen;
+          breakdown.push({
+            badge: 'Кофеин на отбое',
+            label: `Остаток кофеина к отбою (${Math.round(caffeineAtBed)} мг)`,
+            delta: -pen,
+            detail: 'Порог 50 мг превышен: кофеин блокирует аденозин и режет глубокий сон (N3).',
+          });
+        }
+
+        if (state.workout.enabled && state.workout.trainingEnabled) {
+          if (workoutLate) {
+            const pen = Math.max(4, Math.round(wType.n3Cut * 70));
+            score -= pen;
+            breakdown.push({
+              badge: 'Поздняя тренировка',
+              label: `Поздняя тренировка «${wType.label}»`,
+              delta: -pen,
+              detail: `Завершение за ${workoutHoursBeforeBed.toFixed(1)} ч до сна при рекомендуемом запасе ≥ ${wType.cutoff} ч.`,
+            });
+          } else {
+            score += 3;
+            breakdown.push({
+              badge: null,
+              label: `Своевременная тренировка (${wType.label})`,
+              delta: +3,
+              detail: 'Усиливает давление сна и поддерживает глубокую фазу N3.',
+            });
+          }
+        }
+
+        if (dinnerLate) {
+          score -= 7;
+          breakdown.push({
+            badge: 'Поздний ужин',
+            label: 'Плотный ужин менее чем за 2 ч до сна',
+            delta: -7,
+            detail: 'Пищеварение удерживает повышенный ночной пульс и температуру тела.',
+          });
+        }
+
+        if (state.light.enabled) {
+          if (state.light.eveningScreens) {
+            score -= 8;
+            breakdown.push({
+              badge: 'Экраны перед сном',
+              label: 'Яркий свет / экраны за час до сна',
+              delta: -8,
+              detail: 'Подавляет мелатонин на ~28% и сдвигает засыпание вправо.',
+            });
+          }
+          if (morningLightFrag) {
+            score -= 6;
+            breakdown.push({
+              badge: 'Свет без блэкаута',
+              label: 'Утренний свет после 06:30 без штор блэкаут',
+              delta: -6,
+              detail: 'Пробивающийся свет снижает остаточный мелатонин и дробит фазу REM.',
+            });
+          }
+          if (state.light.morningLight && !state.light.eveningScreens) {
+            score += 2;
+            breakdown.push({
+              badge: null,
+              label: 'Здоровый световой режим',
+              delta: +2,
+              detail: 'Утренний дневной свет закрепляет чёткий циркадный ритм.',
+            });
+          }
+        }
+
+        if (state.jetlag.enabled && jetlagShift >= 1.5) {
+          const pen = Math.min(18, Math.round((jetlagShift - 1.0) * 6));
+          score -= pen;
+          breakdown.push({
+            badge: 'Соц. джетлаг',
+            label: `Социальный джетлаг (${jetlagShift.toFixed(1)} ч)`,
+            delta: -pen,
+            detail: `Сдвиг режима в выходные равен перелёту на ~${jetlagShift.toFixed(1)} часовых пояса.`,
+          });
+        }
+
+        const sleepScore = Math.max(5, Math.min(100, Math.round(score)));
+
+        // Определяем главный ограничитель (самый крупный штраф)
+        const negativeFactors = breakdown.filter((b) => b.delta < 0).sort((a, b) => a.delta - b.delta);
+        const topLimiter = negativeFactors.length > 0 ? negativeFactors[0].badge : null;
+
+        // Цветовая градация и статус
+        let scoreLevel = 'excellent';
+        let status = 'Отличное восстановление';
+        if (sleepScore < 50) {
+          scoreLevel = 'critical';
+          status = 'Сильная перегрузка';
+        } else if (sleepScore < 70) {
+          scoreLevel = 'warn';
+          status = 'Есть потери качества';
+        } else if (sleepScore < 85) {
+          scoreLevel = 'good';
+          status = 'Хороший сон, есть резерв';
+        }
+
+        // Персональные рекомендации (2–4 конкретных пункта)
+        const recommendations = [];
+        if (stressLevel === 'severe' || eveningTrigger) {
+          recommendations.push('За 1–2 часа до сна уберите рабочие чаты и новости: снижение вечернего кортизола быстрее всего убирает задержку засыпания и ранние пробуждения.');
+        } else if (stressLevel === 'moderate') {
+          recommendations.push('При напряжённом дне добавьте 15–20 минут «буфера» перед сном (тёплый душ, спокойное дыхание или чтение) — это ускорит спад кортизола.');
+        }
+        if (caffeineHigh) {
+          const lastDose = [...state.caffeine.doses].sort((a, b) => b.time - a.time)[0];
+          recommendations.push(`Сдвиньте последний кофеиновый напиток (${lastDose.label} в ${formatClock(lastDose.time)}) на 2–3 часа раньше или замените на меньшую дозу, чтобы к отбою осталось < 50 мг.`);
+        }
+        if (state.light.enabled && state.light.eveningScreens) {
+          recommendations.push('Приглушите свет и включите тёплый фильтр на экранах за 60 минут до сна — это вернёт естественный пик мелатонина.');
+        }
+        if (workoutLate) {
+          recommendations.push(`Завершайте тренировку «${wType.label}» минимум за ${wType.cutoff} ч до отбоя (до ${formatClock(bedtime - wType.cutoff)}), чтобы тело успело остыть.`);
+        }
+        if (dinnerLate) {
+          recommendations.push(`Перенесите ужин на время до ${formatClock(bedtime - 2.5)} — это снизит ночной пульс и улучшит глубокий сон.`);
+        }
+        if (state.light.enabled && state.light.morningPhoneMin >= 30) {
+          recommendations.push('Отложите ленту в телефоне на первые 20–30 минут после подъёма и сначала посмотрите в окно на дневной свет — утренний фокус вырастет заметно быстрее.');
+        }
+        if (state.jetlag.enabled && jetlagShift >= 1.5) {
+          recommendations.push('Старайтесь сдвигать подъём в выходные не более чем на 1–1.5 часа от будней — понедельник перестанет ощущаться как перелёт.');
+        }
+        if (effectiveDuration < recSleepMin) {
+          recommendations.push(`Попробуйте лечь раньше на ${Math.round((recSleepMin - effectiveDuration) * 60)} мин, чтобы добрать вашу физиологическую норму (${recSleepMin}–${recSleepMax} ч).`);
+        }
+        if (recommendations.length === 0) {
+          recommendations.push('Отличный баланс: удерживайте стабильное время подъёма каждый день — это главный якорь для циркадных ритмов.');
+          recommendations.push('Если захотите проверить влияние кофе, тренировок или стрессового дня — просто включите нужные слои тумблерами.');
+        }
+
+        return {
+          sleepScore,
+          scoreLevel,
+          status,
+          topLimiter,
+          breakdown,
+          recommendations: recommendations.slice(0, 4),
+          rawDuration,
+          effectiveDuration,
+          recSleepMin,
+          recSleepMax,
+          onsetDelay,
+          earlyWakeRisk,
+          melatoninCoverage,
+          n3Hours,
+          n3Pct,
+          remHours,
+          remPct,
+          peakHour,
+          melAmp: amp,
+          melShift: shift,
+          caffeineAtBed,
+          caffeineHigh,
+          workoutHoursBeforeBed,
+          workoutLate,
+          workoutDuration,
+          workDuration,
+          wType,
+          dinnerBeforeBed,
+          dinnerLate,
+          eatingWindow,
+          morningLightFrag,
+          jetlagShift,
+          morningFocus,
+          stressLevel,
+          eveningTrigger,
+          eveningCortisol,
+        };
+      }
+
+      // =========================================================================
+      // 4. РЕНДЕРИНГ ИНТЕРФЕЙСА
+      // =========================================================================
+
+      function getModuleSubtitle(id, m) {
+        switch (id) {
+          case 'sleep':
+            return `${formatClock(state.sleep.bedtime)}–${formatClock(state.sleep.wakeTime)} · ${getChronoName(state.sleep.chronotype)}`;
+          case 'workout': {
+            if (!state.workout.enabled) return 'Выкл';
+            const parts = [];
+            if (state.workout.trainingEnabled) parts.push(`${m.wType.label} ${formatClock(state.workout.start)}–${formatClock(state.workout.end)}`);
+            if (state.workout.workEnabled) parts.push(state.workout.workLoad === 'heavy' ? 'Тяж. работа' : 'Работа на ногах');
+            return parts.length ? parts.join(' · ') : 'Вкл (пик силы)';
+          }
+          case 'caffeine': {
+            if (!state.caffeine.enabled) return 'Выкл';
+            const totalMg = state.caffeine.doses.reduce((s, d) => s + d.mg, 0);
+            return `Вкл · ${totalMg} мг (к сну ${Math.round(m.caffeineAtBed)} мг)`;
+          }
+          case 'meals':
+            return state.meals.enabled ? `Вкл · Окно ${formatDuration(m.eatingWindow).replace(' мин', 'м')}` : 'Выкл';
+          case 'light': {
+            if (!state.light.enabled) return 'Выкл';
+            const flags = [];
+            if (state.light.morningPhoneMin > 0) flags.push(`Тел. ${state.light.morningPhoneMin}м`);
+            if (state.light.eveningScreens) flags.push('Экраны');
+            return flags.length ? `Вкл · ${flags.join(', ')}` : 'Вкл · Здоровый свет';
+          }
+          case 'cortisol': {
+            if (!state.cortisol.enabled) return 'Выкл';
+            const sObj = STRESS_LEVELS.find((x) => x.id === state.cortisol.stress) || STRESS_LEVELS[0];
+            return `Вкл · ${sObj.label.split(' ')[0]}${state.cortisol.eveningTrigger ? ' + триггер' : ''}`;
+          }
+          case 'jetlag':
+            return state.jetlag.enabled ? `Вкл · Сдвиг ${m.jetlagShift.toFixed(1)} ч` : 'Выкл';
+          default:
+            return '';
+        }
+      }
+
+      function renderNavigation(m) {
+        // Десктопный сайдбар
+        els.desktopSidebarList.innerHTML = MODULES.map((mod) => {
+          const isSelected = state.selectedModule === mod.id;
+          const isOn = mod.alwaysOn || state[mod.id].enabled;
+          const subtitle = getModuleSubtitle(mod.id, m);
+
+          const rowClasses = isSelected
+            ? 'bg-slate-800/95 border-indigo-500/50 shadow-sm'
+            : 'bg-transparent border-transparent hover:bg-slate-800/50';
+
+          const rightControl = mod.alwaysOn
+            ? `<span class="px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-400/25 text-[10px] font-semibold text-indigo-300 uppercase">База</span>`
+            : `<button
+                type="button"
+                data-toggle-mod="${mod.id}"
+                aria-label="Переключить ${mod.name}"
+                class="switch-track ${isOn ? 'checked' : ''} cursor-pointer"
+              ><span class="switch-thumb"></span></button>`;
+
+          return `
+            <div
+              data-select-mod="${mod.id}"
+              class="flex items-center justify-between gap-2 px-2.5 py-2.5 rounded-xl border transition cursor-pointer ${rowClasses}"
+            >
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-8 h-8 rounded-xl flex items-center justify-center text-base shrink-0 ${isOn ? 'bg-slate-700/80' : 'bg-slate-800/60 opacity-60'}">
+                  ${mod.icon}
+                </div>
+                <div class="min-w-0">
+                  <div class="text-[13px] font-semibold truncate ${isSelected ? 'text-white' : (isOn ? 'text-slate-200' : 'text-slate-400')}">
+                    ${mod.name}
+                  </div>
+                  <div class="text-[11px] truncate tabular-nums ${isOn ? 'text-indigo-300/90' : 'text-slate-500'}">
+                    ${subtitle}
+                  </div>
+                </div>
+              </div>
+              ${rightControl}
+            </div>
+          `;
+        }).join('');
+
+        // Мобильная панель вкладок
+        els.mobileTabBar.innerHTML = MODULES.map((mod) => {
+          const isSelected = state.selectedModule === mod.id;
+          const isOn = mod.alwaysOn || state[mod.id].enabled;
+
+          const pillClass = isSelected
+            ? 'bg-indigo-600/25 border-indigo-400/70 text-white'
+            : 'bg-slate-800/80 border-slate-700/80 text-slate-300';
+
+          const switchHtml = mod.alwaysOn
+            ? ''
+            : `<input
+                type="checkbox"
+                data-toggle-mod="${mod.id}"
+                ${isOn ? 'checked' : ''}
+                class="w-3.5 h-3.5 rounded accent-indigo-500 cursor-pointer ml-1"
+                aria-label="Включить ${mod.name}"
+              />`;
+
+          return `
+            <div
+              data-select-mod="${mod.id}"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium cursor-pointer transition ${pillClass}"
+            >
+              <span>${mod.icon}</span>
+              <span class="whitespace-nowrap">${mod.name}</span>
+              ${switchHtml}
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderMetricsAndStatus(m) {
+        const levelStyles = {
+          excellent: {
+            circle: 'bg-emerald-500/15 border-emerald-400/70 text-emerald-300',
+            limiter: 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/30',
+          },
+          good: {
+            circle: 'bg-amber-400/15 border-amber-300/70 text-amber-300',
+            limiter: 'bg-amber-500/15 text-amber-300 border border-amber-400/30',
+          },
+          warn: {
+            circle: 'bg-orange-500/15 border-orange-400/70 text-orange-300',
+            limiter: 'bg-orange-500/15 text-orange-300 border border-orange-400/35',
+          },
+          critical: {
+            circle: 'bg-rose-500/15 border-rose-400/75 text-rose-300',
+            limiter: 'bg-rose-500/15 text-rose-300 border border-rose-400/40',
+          },
+        };
+
+        const st = levelStyles[m.scoreLevel];
+        els.scoreCircle.className = `w-12 h-12 sm:w-13 sm:h-13 rounded-2xl border-2 flex flex-col items-center justify-center shrink-0 transition-colors duration-200 ${st.circle}`;
+        els.scoreValue.textContent = m.sleepScore;
+        els.statusTitle.textContent = m.status;
+        els.cleanDurationValue.textContent = formatDuration(m.effectiveDuration);
+
+        if (m.topLimiter) {
+          els.limiterBadge.textContent = `Ограничитель: ${m.topLimiter}`;
+          els.limiterBadge.className = `inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-medium truncate max-w-[190px] sm:max-w-none ${st.limiter}`;
+        } else {
+          els.limiterBadge.classList.add('hidden');
+        }
+
+        // Легенда (компактная и чистая)
+        const legend = [
+          `<span class="inline-flex items-center gap-1.5 shrink-0"><span class="w-2.5 h-2.5 rounded-sm bg-teal-400/25 border border-teal-400/70"></span>Сон</span>`,
+          `<span class="inline-flex items-center gap-1.5 shrink-0"><span class="w-2.5 h-0.5 bg-indigo-400/70 rounded-full"></span>Мелатонин (фон)</span>`,
+        ];
+        if (m.onsetDelay > 0.05) {
+          legend.push(`<span class="inline-flex items-center gap-1.5 shrink-0"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500/35 border border-rose-400/70"></span>Задержка</span>`);
+        }
+        if (m.earlyWakeRisk > 0.05) {
+          legend.push(`<span class="inline-flex items-center gap-1.5 shrink-0"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500/35 border border-amber-400/70"></span>Ранний подъём</span>`);
+        }
+        if (state.cortisol.enabled) {
+          legend.push(`<span class="inline-flex items-center gap-1.5 shrink-0"><span class="w-2.5 h-0.5 bg-cyan-400 rounded-full"></span>Кортизол</span>`);
+        }
+        if (state.caffeine.enabled) {
+          legend.push(`<span class="inline-flex items-center gap-1.5 shrink-0"><span class="w-2.5 h-0.5 bg-amber-400 rounded-full"></span>Кофеин</span>`);
+        }
+        if (state.workout.enabled) {
+          legend.push(`<span class="inline-flex items-center gap-1.5 shrink-0"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-400/25 border border-emerald-400/70"></span>Физ. нагрузки</span>`);
+        }
+        if (state.meals.enabled) {
+          legend.push(`<span class="inline-flex items-center gap-1.5 shrink-0"><span class="w-2.5 h-2.5 rounded-sm bg-orange-400/20 border border-orange-400/50"></span>Кухня закрыта</span>`);
+        }
+        if (state.jetlag.enabled) {
+          legend.push(`<span class="inline-flex items-center gap-1.5 shrink-0"><span class="w-2.5 h-2.5 rounded-sm border border-dashed border-fuchsia-400"></span>Выходные</span>`);
+        }
+        els.chartLegend.innerHTML = legend.join('');
+      }
+
+      /** Рендеринг модального окна «Подробный отчёт» */
+      function renderReportModal(m) {
+        const scoreColor = {
+          excellent: 'text-emerald-300',
+          good: 'text-amber-300',
+          warn: 'text-orange-300',
+          critical: 'text-rose-300',
+        }[m.scoreLevel];
+
+        const activeLayerRows = [];
+        if (state.caffeine.enabled) {
+          activeLayerRows.push({
+            icon: '☕',
+            title: 'Кофеин',
+            val: `${Math.round(m.caffeineAtBed)} мг к отбою`,
+            sub: m.caffeineHigh ? 'Выше порога 50 мг — снижает глубокий сон (N3).' : 'Безопасный остаток (< 50 мг).',
+            warn: m.caffeineHigh,
+          });
+        }
+        if (state.workout.enabled) {
+          const parts = [];
+          if (state.workout.trainingEnabled) parts.push(`${m.wType.label} (${formatClock(state.workout.start)}–${formatClock(state.workout.end)})`);
+          if (state.workout.workEnabled) parts.push(`Физ. работа: ${state.workout.workLoad === 'heavy' ? 'тяжёлая (+0.5 ч к норме)' : 'умеренная'}`);
+          activeLayerRows.push({
+            icon: '🏋️',
+            title: 'Физ. нагрузки',
+            val: parts.join(' · ') || 'Показано окно пика силы',
+            sub: m.workoutLate ? 'Позднее завершение тренировки задерживает засыпание.' : `Ваша норма сна: ${m.recSleepMin}–${m.recSleepMax} ч.`,
+            warn: m.workoutLate,
+          });
+        }
+        if (state.meals.enabled) {
+          activeLayerRows.push({
+            icon: '🍽️',
+            title: 'Питание',
+            val: `Окно ${formatDuration(m.eatingWindow)}`,
+            sub: m.dinnerLate
+              ? `Ужин (${formatClock(state.meals.dinner)}) менее чем за 2 ч до сна.`
+              : `Интервал от ужина до сна достаточный (${m.dinnerBeforeBed !== null ? m.dinnerBeforeBed.toFixed(1) : '—'} ч).`,
+            warn: m.dinnerLate,
+          });
+        }
+        if (state.light.enabled) {
+          const phoneTxt = state.light.morningPhoneMin > 0 ? `телефон утром ${state.light.morningPhoneMin} мин` : 'без телефона в кровати';
+          activeLayerRows.push({
+            icon: '☀️',
+            title: 'Свет и экраны',
+            val: `Фокус утром: ${m.morningFocus}%`,
+            sub: `${phoneTxt}; ${state.light.eveningScreens ? 'экраны вечером (−28% мелатонина)' : 'спокойный вечерний свет'}; ${state.light.blackout ? 'блэкаут' : 'без блэкаута'}.`,
+            warn: state.light.eveningScreens || m.morningLightFrag || state.light.morningPhoneMin >= 30,
+          });
+        }
+        if (state.cortisol.enabled) {
+          const sObj = STRESS_LEVELS.find((x) => x.id === state.cortisol.stress) || STRESS_LEVELS[0];
+          activeLayerRows.push({
+            icon: '⚡',
+            title: 'Кортизол и стресс',
+            val: `${sObj.label}${state.cortisol.eveningTrigger ? ' + триггер' : ''}`,
+            sub: `Вечерний кортизол к отбою ~${m.eveningCortisol}%. Фокус утром: ${m.morningFocus}%.`,
+            warn: state.cortisol.stress !== 'light' || state.cortisol.eveningTrigger,
+          });
+        }
+        if (state.jetlag.enabled) {
+          activeLayerRows.push({
+            icon: '✈️',
+            title: 'Социальный джетлаг',
+            val: `Сдвиг ${m.jetlagShift.toFixed(1)} ч`,
+            sub: m.jetlagShift >= 1.5
+              ? `Эквивалент перелёта на ~${m.jetlagShift.toFixed(1)} часовых пояса каждый понедельник.`
+              : 'Режимы будней и выходных хорошо согласованы.',
+            warn: m.jetlagShift >= 1.5,
+          });
+        }
+
+        els.reportBody.innerHTML = `
+          <!-- 1. Итоговый балл и разбивка факторов -->
+          <div class="rounded-2xl bg-slate-800/70 border border-slate-700/80 p-4 space-y-3">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <div class="text-xs text-slate-400 uppercase tracking-wider">Общее качество сна</div>
+                <div class="text-lg sm:text-xl font-bold text-white mt-0.5">${m.status}</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-3xl font-extrabold tabular-nums ${scoreColor}">${m.sleepScore}<span class="text-sm text-slate-400 font-medium">/100</span></div>
+              </div>
+            </div>
+
+            <div class="space-y-1.5 pt-2 border-t border-slate-700/70">
+              ${m.breakdown.map((item) => {
+                const deltaClass = item.delta < 0 ? 'text-rose-300 bg-rose-500/15' : (item.delta > 0 ? 'text-emerald-300 bg-emerald-500/15' : 'text-slate-300 bg-slate-700/60');
+                const deltaText = item.delta > 0 ? `+${item.delta} б.` : (item.delta < 0 ? `${item.delta} б.` : 'Норма');
+                return `
+                  <div class="flex items-start justify-between gap-3 text-xs py-1">
+                    <div class="min-w-0">
+                      <div class="font-medium text-slate-200">${item.label}</div>
+                      <div class="text-[11px] text-slate-400 mt-0.5">${item.detail}</div>
+                    </div>
+                    <span class="px-2 py-0.5 rounded-md font-semibold tabular-nums shrink-0 ${deltaClass}">${deltaText}</span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- 2. Архитектура сна + Мелатонин и ритм -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div class="rounded-xl bg-slate-800/60 border border-slate-700/70 p-3">
+              <div class="text-[10px] text-slate-400 uppercase">Глубокий (N3)</div>
+              <div class="text-sm sm:text-base font-bold text-teal-300 tabular-nums mt-0.5">${formatDuration(m.n3Hours)}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">${m.n3Pct}% от сна</div>
+            </div>
+            <div class="rounded-xl bg-slate-800/60 border border-slate-700/70 p-3">
+              <div class="text-[10px] text-slate-400 uppercase">Быстрый (REM)</div>
+              <div class="text-sm sm:text-base font-bold text-indigo-300 tabular-nums mt-0.5">${formatDuration(m.remHours)}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">${m.remPct}% от сна</div>
+            </div>
+            <div class="rounded-xl bg-slate-800/60 border border-slate-700/70 p-3">
+              <div class="text-[10px] text-slate-400 uppercase">Задержка / Ранний</div>
+              <div class="text-sm sm:text-base font-bold ${m.onsetDelay > 0.2 || m.earlyWakeRisk > 0 ? 'text-rose-300' : 'text-emerald-300'} tabular-nums mt-0.5">
+                +${Math.round(m.onsetDelay * 60)}м / −${Math.round(m.earlyWakeRisk * 60)}м
+              </div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Потери окна сна</div>
+            </div>
+            <div class="rounded-xl bg-slate-800/60 border border-slate-700/70 p-3">
+              <div class="text-[10px] text-slate-400 uppercase">Пик мелатонина</div>
+              <div class="text-sm sm:text-base font-bold text-indigo-200 tabular-nums mt-0.5">${m.melatoninCoverage}%</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">${getChronoName(state.sleep.chronotype)} (~${formatClock(m.peakHour)})</div>
+            </div>
+          </div>
+
+          <!-- 3. Разбор активных слоёв -->
+          ${activeLayerRows.length > 0 ? `
+            <div class="rounded-2xl bg-slate-800/50 border border-slate-700/70 p-4 space-y-2.5">
+              <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Активные факторы</div>
+              <div class="divide-y divide-slate-800">
+                ${activeLayerRows.map((r) => `
+                  <div class="py-2 first:pt-0 last:pb-0 flex items-start justify-between gap-3">
+                    <div class="flex items-start gap-2.5 min-w-0">
+                      <span class="text-base shrink-0 mt-0.5">${r.icon}</span>
+                      <div class="min-w-0">
+                        <div class="text-xs font-semibold text-slate-200">${r.title}</div>
+                        <div class="text-[11px] text-slate-400 mt-0.5 leading-snug">${r.sub}</div>
+                      </div>
+                    </div>
+                    <span class="text-xs font-semibold tabular-nums shrink-0 ${r.warn ? 'text-amber-300' : 'text-emerald-300'}">${r.val}</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : `
+            <div class="rounded-xl bg-slate-800/40 border border-slate-700/60 p-3.5 text-xs text-slate-400">
+              Дополнительные слои (кофеин, тренировки, стресс, свет и др.) сейчас выключены — отчёт рассчитан по базовому графику сна и хронотипу.
+            </div>
+          `}
+
+          <!-- 4. Персональные рекомендации -->
+          <div class="rounded-2xl bg-indigo-500/10 border border-indigo-400/30 p-4 space-y-2">
+            <div class="text-xs font-semibold uppercase tracking-wider text-indigo-300">🎯 Персональные рекомендации</div>
+            <ul class="space-y-1.5 text-xs sm:text-[13px] text-slate-200 leading-relaxed list-disc list-inside">
+              ${m.recommendations.map((rec) => `<li>${rec}</li>`).join('')}
+            </ul>
+          </div>
+        `;
+      }
+
+      /** Рендеринг детальной панели выбранного модуля */
+      function renderModuleDetail(m) {
+        const mod = MODULES.find((x) => x.id === state.selectedModule) || MODULES[0];
+        const isOn = mod.alwaysOn || state[mod.id].enabled;
+
+        const offBanner = !mod.alwaysOn && !isOn ? `
+          <div class="rounded-xl bg-indigo-500/10 border border-indigo-400/30 px-4 py-3 flex items-center justify-between gap-3">
+            <div class="text-xs sm:text-sm text-indigo-200">
+              Слой <strong>«${mod.name}»</strong> сейчас выключен на графике. Настройте его и включите тумблер, чтобы увидеть влияние.
+            </div>
+            <button
+              type="button"
+              data-toggle-mod="${mod.id}"
+              class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shrink-0 cursor-pointer transition"
+            >
+              Включить
+            </button>
+          </div>
+        ` : '';
+
+        const headerHtml = `
+          <div class="flex items-center justify-between gap-3 pb-3 border-b border-slate-800">
+            <div class="flex items-center gap-2.5">
+              <span class="text-2xl">${mod.icon}</span>
+              <div>
+                <h2 class="text-base sm:text-lg font-bold text-white leading-tight">${mod.name}</h2>
+                <p id="detailHeaderSub" class="text-xs text-slate-400">${getModuleSubtitle(mod.id, m)}</p>
+              </div>
+            </div>
+            ${mod.alwaysOn ? '' : `
+              <div class="inline-flex items-center gap-2 select-none">
+                <span class="text-xs font-medium ${isOn ? 'text-indigo-300' : 'text-slate-400'}">${isOn ? 'Включён' : 'Выключен'}</span>
+                <button
+                  type="button"
+                  data-toggle-mod="${mod.id}"
+                  class="switch-track ${isOn ? 'checked' : ''} cursor-pointer"
+                ><span class="switch-thumb"></span></button>
+              </div>
+            `}
+          </div>
+        `;
+
+        let bodyHtml = '';
+
+        // ==================== 1. СОН И ХРОНОТИП ====================
+        if (mod.id === 'sleep') {
+          const chronos = [
+            { val: -1.5, name: 'Жаворонок', sub: '−1.5 ч' },
+            { val: 0,    name: 'Средний',   sub: '0 ч' },
+            { val: 2.0,  name: 'Сова',      sub: '+2.0 ч' },
+          ];
+          bodyHtml = `
+            <div class="space-y-5">
+              <div>
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                    Хронотип ${infoBtn('Хронотип — это природный сдвиг ваших внутренних часов. У «сов» пик мелатонина наступает примерно на 2 часа позже, у «жаворонков» — на 1.5 часа раньше среднего.')}
+                  </span>
+                  <span id="sleepPeakLabel" class="text-xs text-indigo-300 tabular-nums">Пик мелатонина ~${formatClock(m.peakHour)}</span>
+                </div>
+                <div class="grid grid-cols-3 gap-2 p-1 rounded-xl bg-slate-950/70 border border-slate-800">
+                  ${chronos.map((c) => {
+                    const active = Math.abs(state.sleep.chronotype - c.val) < 0.01;
+                    return `
+                      <button
+                        type="button"
+                        data-chrono="${c.val}"
+                        class="py-2 px-2 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer ${active ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'}"
+                      >
+                        <span class="block">${c.name}</span>
+                        <span class="block text-[10px] opacity-80">${c.sub}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="rounded-xl bg-slate-800/60 border border-slate-700/70 p-4 space-y-2.5">
+                  <div class="flex items-center justify-between">
+                    <label for="bedtimeSlider" class="text-sm font-medium text-slate-200">Отход ко сну</label>
+                    <span id="bedtimeVal" class="text-base font-bold text-indigo-300 tabular-nums">${formatClock(state.sleep.bedtime)}</span>
+                  </div>
+                  <input id="bedtimeSlider" type="range" min="20" max="28" step="0.25" value="${state.sleep.bedtime}" class="app-slider" style="--slider-accent:#6366f1; --slider-glow:rgba(99,102,241,0.7);" />
+                  <div class="flex justify-between text-[11px] text-slate-500 tabular-nums"><span>20:00</span><span>00:00</span><span>04:00</span></div>
+                </div>
+
+                <div class="rounded-xl bg-slate-800/60 border border-slate-700/70 p-4 space-y-2.5">
+                  <div class="flex items-center justify-between">
+                    <label for="wakeSlider" class="text-sm font-medium text-slate-200">Время подъёма</label>
+                    <span id="wakeVal" class="text-base font-bold text-teal-300 tabular-nums">${formatClock(state.sleep.wakeTime)}</span>
+                  </div>
+                  <input id="wakeSlider" type="range" min="28" max="37" step="0.25" value="${state.sleep.wakeTime}" class="app-slider" style="--slider-accent:#2dd4bf; --slider-glow:rgba(45,212,191,0.7);" />
+                  <div class="flex justify-between text-[11px] text-slate-500 tabular-nums"><span>04:00</span><span>08:30</span><span>13:00</span></div>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between flex-wrap gap-2 rounded-xl bg-slate-800/40 border border-slate-700/50 px-3.5 py-2.5 text-xs text-slate-300">
+                <span>
+                  Архитектура фаз: <strong class="text-teal-300">N3</strong> (глубокий) и <strong class="text-indigo-300">REM</strong> (быстрый)
+                  ${infoBtn('Глубокий сон (N3) восстанавливает мышцы и иммунитет — его максимум приходится на первую треть ночи. Быстрый сон (REM) отвечает за память и эмоции — его больше всего под утро, поэтому недосып бьёт в первую очередь по REM.')}
+                </span>
+                <span id="sleepPhasesInline" class="tabular-nums text-slate-400">N3: ${m.n3Pct}% · REM: ${m.remPct}%</span>
+              </div>
+
+              <div>
+                <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Быстрые пресеты</div>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" data-sleep-preset="23.5,31.5,0" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 cursor-pointer transition">Режим 23:30–07:30</button>
+                  <button type="button" data-sleep-preset="26,34,2" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 cursor-pointer transition">Сова 02:00–10:00</button>
+                  <button type="button" data-sleep-preset="25.5,31,0" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 cursor-pointer transition">Недосып 01:30–07:00</button>
+                  <button type="button" data-sleep-preset="22,30,-1.5" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 cursor-pointer transition">Жаворонок 22:00–06:00</button>
+                </div>
+              </div>
+
+              ${howItWorksCard('Сон и хронотип', [
+                'Мелатонин не привязан строго к полуночи. Он начинает расти примерно за 2 часа до привычного отбоя и достигает пика в середине вашей биологической ночи (обычно с 02:00 до 04:00).',
+                'Главное для качественного сна — достаточная длительность (7–9 часов), стабильное время подъёма и совпадение сна с темнотой. Когда окно сна накрывает пик мелатонина, тело полноценно проходит и глубокий (N3), и быстрый (REM) сон.'
+              ])}
+            </div>
+          `;
+        }
+
+        // ==================== 2. ФИЗ. НАГРУЗКИ ====================
+        else if (mod.id === 'workout') {
+          const peakStart = formatClock(state.sleep.wakeTime + 6);
+          const peakEnd = formatClock(state.sleep.wakeTime + 10);
+
+          bodyHtml = `
+            <div class="space-y-4">
+              <!-- Окно пиковой силы -->
+              <label class="flex items-center justify-between gap-3 rounded-xl bg-slate-800/60 border border-slate-700/70 p-3.5 cursor-pointer">
+                <div>
+                  <div class="text-sm font-medium text-slate-200">
+                    Подсветить «Окно пиковой силы» на графике
+                    ${infoBtn('Через 6–10 часов после пробуждения температура тела, эластичность связок и скорость нервной реакции достигают суточного максимума — это самое комфортное время для силовых и интенсивных тренировок.')}
+                  </div>
+                  <div class="text-xs text-emerald-300/90 tabular-nums mt-0.5">Ваш биологический пик: ${peakStart} – ${peakEnd}</div>
+                </div>
+                <input id="workoutPeakCheck" type="checkbox" ${state.workout.showPeakWindow ? 'checked' : ''} class="w-4 h-4 rounded accent-emerald-500 cursor-pointer shrink-0" />
+              </label>
+
+              <!-- СЕКЦИЯ А: ТРЕНИРОВКА -->
+              <div class="rounded-2xl bg-slate-800/60 border border-slate-700/70 p-4 space-y-4">
+                <label class="flex items-center justify-between gap-2 cursor-pointer">
+                  <div class="flex items-center gap-2">
+                    <span class="text-base">🏃</span>
+                    <span class="text-sm font-bold text-white">Тренировка</span>
+                    <span id="workoutDurBadge" class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 text-[11px] font-semibold tabular-nums">${formatDuration(m.workoutDuration)}</span>
+                  </div>
+                  <input id="trainingEnabledCheck" type="checkbox" ${state.workout.trainingEnabled ? 'checked' : ''} class="w-4 h-4 rounded accent-emerald-500 cursor-pointer" />
+                </label>
+
+                <div class="${state.workout.trainingEnabled ? '' : 'opacity-45 pointer-events-none'} space-y-4">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="space-y-2">
+                      <div class="flex items-center justify-between text-xs sm:text-sm">
+                        <label for="workoutStartSlider" class="text-slate-300">Начало тренировки</label>
+                        <span id="workoutStartVal" class="font-bold text-emerald-300 tabular-nums">${formatClock(state.workout.start)}</span>
+                      </div>
+                      <input id="workoutStartSlider" type="range" min="6" max="23.5" step="0.25" value="${state.workout.start}" class="app-slider" style="--slider-accent:#10b981; --slider-glow:rgba(16,185,129,0.7);" />
+                      <div class="flex justify-between text-[10px] text-slate-500 tabular-nums"><span>06:00</span><span>15:00</span><span>23:30</span></div>
+                    </div>
+
+                    <div class="space-y-2">
+                      <div class="flex items-center justify-between text-xs sm:text-sm">
+                        <label for="workoutEndSlider" class="text-slate-300">Конец тренировки</label>
+                        <span id="workoutEndVal" class="font-bold text-emerald-300 tabular-nums">${formatClock(state.workout.end)}</span>
+                      </div>
+                      <input id="workoutEndSlider" type="range" min="6.5" max="24.5" step="0.25" value="${state.workout.end}" class="app-slider" style="--slider-accent:#10b981; --slider-glow:rgba(16,185,129,0.7);" />
+                      <div class="flex justify-between text-[10px] text-slate-500 tabular-nums"><span>06:30</span><span>15:30</span><span>00:30</span></div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div class="text-xs text-slate-400 mb-2">Тип тренировки:</div>
+                    <div class="grid grid-cols-2 gap-2">
+                      ${WORKOUT_TYPES.map((t) => {
+                        const active = state.workout.type === t.id;
+                        return `
+                          <button type="button" data-workout-type="${t.id}" class="p-2.5 rounded-xl border text-left transition cursor-pointer ${active ? 'bg-emerald-500/20 border-emerald-400/60 text-white' : 'bg-slate-900/60 border-slate-700 text-slate-400 hover:text-slate-200'}">
+                            <div class="flex items-center justify-between gap-1">
+                              <span class="text-xs font-semibold">${t.label}</span>
+                              ${infoBtn(t.tip)}
+                            </div>
+                            <div class="text-[10px] opacity-75 mt-0.5">${t.short}</div>
+                          </button>
+                        `;
+                      }).join('')}
+                    </div>
+                  </div>
+
+                  <div id="workoutFeedback">
+                    ${m.workoutLate ? `
+                      <div class="rounded-xl bg-rose-500/15 border border-rose-400/40 p-3 text-xs text-rose-200 leading-relaxed">
+                        <strong>Позднее завершение:</strong> «${m.wType.label}» заканчивается за ${m.workoutHoursBeforeBed.toFixed(1)} ч до сна (рекомендуемый запас ≥ ${m.wType.cutoff} ч). Повышенная температура тела и пульс задерживают засыпание на ~${Math.round(m.wType.delay * 60)} мин и снижают долю N3.
+                      </div>
+                    ` : `
+                      <div class="rounded-xl bg-emerald-500/10 border border-emerald-400/25 p-3 text-xs text-emerald-200/90 leading-relaxed">
+                        ${m.wType.id === 'light'
+                          ? 'Лёгкая нагрузка или растяжка не мешают засыпанию даже вечером и помогают расслабить нервную систему.'
+                          : 'Запас времени до сна достаточный — организм успеет остыть, а сама тренировка усилит глубокий сон (N3).'}
+                      </div>
+                    `}
+                  </div>
+                </div>
+              </div>
+
+              <!-- СЕКЦИЯ Б: ФИЗИЧЕСКАЯ РАБОТА -->
+              <div class="rounded-2xl bg-slate-800/60 border border-slate-700/70 p-4 space-y-4">
+                <label class="flex items-center justify-between gap-2 cursor-pointer">
+                  <div class="flex items-center gap-2">
+                    <span class="text-base">🛠️</span>
+                    <span class="text-sm font-bold text-white">Физическая работа</span>
+                    ${infoBtn('Длительная работа на ногах или с тяжестями накапливает аденозин (давление сна) в течение всего дня: усиливает дневную усталость и увеличивает потребность организма в глубоком сне (N3) и общей длительности сна (+0.5 ч при тяжёлой нагрузке).')}
+                  </div>
+                  <input id="workEnabledCheck" type="checkbox" ${state.workout.workEnabled ? 'checked' : ''} class="w-4 h-4 rounded accent-sky-500 cursor-pointer" />
+                </label>
+
+                <div class="${state.workout.workEnabled ? '' : 'opacity-45 pointer-events-none'} space-y-4">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="space-y-2">
+                      <div class="flex items-center justify-between text-xs sm:text-sm">
+                        <label for="workStartSlider" class="text-slate-300">Начало смены</label>
+                        <span id="workStartVal" class="font-bold text-sky-300 tabular-nums">${formatClock(state.workout.workStart)}</span>
+                      </div>
+                      <input id="workStartSlider" type="range" min="5" max="21" step="0.5" value="${state.workout.workStart}" class="app-slider" style="--slider-accent:#38bdf8; --slider-glow:rgba(56,189,248,0.7);" />
+                    </div>
+
+                    <div class="space-y-2">
+                      <div class="flex items-center justify-between text-xs sm:text-sm">
+                        <label for="workEndSlider" class="text-slate-300">Конец смены</label>
+                        <span id="workEndVal" class="font-bold text-sky-300 tabular-nums">${formatClock(state.workout.workEnd)}</span>
+                      </div>
+                      <input id="workEndSlider" type="range" min="6" max="23.5" step="0.5" value="${state.workout.workEnd}" class="app-slider" style="--slider-accent:#38bdf8; --slider-glow:rgba(56,189,248,0.7);" />
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button type="button" data-work-load="moderate" class="p-2.5 rounded-xl border text-left transition cursor-pointer ${state.workout.workLoad === 'moderate' ? 'bg-sky-500/20 border-sky-400/60 text-white' : 'bg-slate-900/60 border-slate-700 text-slate-400 hover:text-slate-200'}">
+                      <div class="text-xs font-semibold">Умеренная</div>
+                      <div class="text-[10px] opacity-75 mt-0.5">На ногах, ходьба, курьер, сервис</div>
+                    </button>
+                    <button type="button" data-work-load="heavy" class="p-2.5 rounded-xl border text-left transition cursor-pointer ${state.workout.workLoad === 'heavy' ? 'bg-sky-500/20 border-sky-400/60 text-white' : 'bg-slate-900/60 border-slate-700 text-slate-400 hover:text-slate-200'}">
+                      <div class="text-xs font-semibold">Тяжёлая</div>
+                      <div class="text-[10px] opacity-75 mt-0.5">Груз, стройка, склад (+0.5 ч к норме сна)</div>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              ${howItWorksCard('Физические нагрузки и работа', [
+                'Чтобы уснуть глубоко, температура тела должна немного снизиться. Интенсивные тренировки (ВИИТ, тяжёлый зал) разогревают организм и поднимают кортизол, поэтому после них телу нужно 2.5–3 часа, чтобы «остыть». А вот спокойная растяжка или прогулка сну не мешают.',
+                'Физическая работа действует иначе: она не создаёт короткий адреналиновый всплеск, а постепенно накапливает мышечную усталость за весь день. Из-за этого организму требуется больше глубокого сна (N3) и примерно на полчаса больше общего времени в кровати.'
+              ])}
+            </div>
+          `;
+        }
+
+        // ==================== 3. КОФЕИН ====================
+        else if (mod.id === 'caffeine') {
+          const dosesHtml = state.caffeine.doses.map((d, idx) => `
+            <div class="rounded-xl bg-slate-800/60 border border-slate-700/70 p-3.5 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 text-xs font-semibold">Приём #${idx + 1}</span>
+                  <span data-dose-time-label="${d.id}" class="text-sm font-bold text-white tabular-nums">${formatClock(d.time)}</span>
+                  <span class="text-xs text-amber-300/90 tabular-nums">· ${d.label} (${d.mg} мг)</span>
+                </div>
+                ${state.caffeine.doses.length > 1 ? `
+                  <button type="button" data-remove-dose="${d.id}" class="text-xs text-slate-400 hover:text-rose-400 cursor-pointer px-2 py-1">Удалить</button>
+                ` : ''}
+              </div>
+
+              <input type="range" data-dose-time="${d.id}" min="5" max="23" step="0.25" value="${d.time}" class="app-slider" style="--slider-accent:#f59e0b; --slider-glow:rgba(245,158,11,0.7);" />
+              <div class="flex justify-between text-[10px] text-slate-500 tabular-nums"><span>05:00</span><span>14:00</span><span>23:00</span></div>
+
+              <div class="flex flex-wrap gap-1.5">
+                ${CAFFEINE_DRINKS.map((drink) => {
+                  const active = d.drinkId === drink.id;
+                  return `
+                    <button
+                      type="button"
+                      data-dose-drink="${d.id}:${drink.id}"
+                      class="px-2.5 py-1.5 rounded-lg border text-[11px] font-medium transition cursor-pointer ${active ? 'bg-amber-500/25 border-amber-400/60 text-amber-200' : 'bg-slate-900/60 border-slate-700 text-slate-400 hover:text-slate-200'}"
+                    >
+                      ${drink.label} <span class="opacity-75">(${drink.mg})</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `).join('');
+
+          bodyHtml = `
+            <div class="space-y-4">
+              <div class="flex items-center justify-between flex-wrap gap-2">
+                <div class="text-xs text-slate-300">
+                  К отбою (${formatClock(state.sleep.bedtime)}) в крови останется:
+                  <strong id="caffeineAtBedLabel" class="${m.caffeineHigh ? 'text-amber-400' : 'text-emerald-300'} tabular-nums text-sm ml-1">${Math.round(m.caffeineAtBed)} мг</strong>
+                  ${infoBtn('Период полувыведения кофеина в среднем 5 часов: если выпить 160 мг в 16:00, то в 21:00 останется 80 мг, а в 02:00 ночи — ещё 40 мг. Остаток выше 50 мг к отбою заметно ухудшает глубину сна.')}
+                </div>
+                ${state.caffeine.doses.length < 4 ? `
+                  <button type="button" id="addCaffeineBtn" class="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-xs font-semibold cursor-pointer shrink-0 transition">+ Добавить напиток (${state.caffeine.doses.length}/4)</button>
+                ` : ''}
+              </div>
+
+              <!-- Пояснение про флэт уайт и молоко -->
+              <div class="rounded-xl bg-slate-800/50 border border-slate-700/60 px-3.5 py-2.5 text-xs text-slate-300 flex items-start gap-2">
+                <span class="text-amber-300 shrink-0 mt-0.5">ℹ️</span>
+                <span>
+                  <strong>Почему во флэт уайте ~150 мг, а в капучино, латте и рафе ~80 мг?</strong> Флэт уайт готовят на двойном эспрессо, а классические капучино, латте и раф — на одинарном. Молоко, сливки и сироп смягчают вкус, но <strong>не уменьшают</strong> количество кофеина.
+                </span>
+              </div>
+
+              <div class="space-y-3">${dosesHtml}</div>
+
+              <div id="caffeineFeedback">
+                ${m.caffeineHigh ? `
+                  <div class="rounded-xl bg-amber-500/15 border border-amber-400/40 p-3.5 text-xs text-amber-200 leading-relaxed">
+                    <strong>Остаток выше 50 мг:</strong> к моменту отбоя кофеин продолжает блокировать рецепторы усталости. Даже если вы уснёте без проблем, доля глубокого сна (N3) сократится, и утром будет меньше ощущения бодрости.
+                  </div>
+                ` : `
+                  <div class="rounded-xl bg-emerald-500/10 border border-emerald-400/25 p-3.5 text-xs text-emerald-200/90 leading-relaxed">
+                    К отбою концентрация кофеина падает ниже 50 мг — он практически не мешает глубокому восстановлению.
+                  </div>
+                `}
+              </div>
+
+              ${howItWorksCard('Кофеин и сон', [
+                'Кофеин не даёт новую энергию — он временно «затыкает» в мозге рецепторы аденозина, вещества, которое копится за день и сигнализирует об усталости. Когда кофеин выводится, вся накопленная усталость накатывает разом.',
+                'В среднем организм выводит половину дозы за 5 часов. Поэтому энергетик 0.5 л или флэт уайт в 17:00–18:00 всё ещё активно работают в мозге в полночь, делая сон более поверхностным.'
+              ])}
+            </div>
+          `;
+        }
+
+        // ==================== 4. ПИТАНИЕ ====================
+        else if (mod.id === 'meals') {
+          const kitchenCloseStart = formatClock(state.sleep.bedtime - 3);
+          const fastingWindow = 24 - m.eatingWindow;
+
+          bodyHtml = `
+            <div class="space-y-4">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="rounded-xl bg-slate-800/60 border border-slate-700/70 p-4 space-y-2.5">
+                  <div class="flex items-center justify-between">
+                    <label for="breakfastSlider" class="text-sm font-medium text-slate-200">
+                      Первый приём (завтрак)
+                      ${infoBtn('Первый приём пищи запускает «периферические» биологические часы в печени и кишечнике, помогая телу синхронизировать обмен веществ со временем пробуждения.')}
+                    </label>
+                    <span id="breakfastVal" class="text-base font-bold text-orange-300 tabular-nums">${formatClock(state.meals.breakfast)}</span>
+                  </div>
+                  <input id="breakfastSlider" type="range" min="6" max="15" step="0.25" value="${state.meals.breakfast}" class="app-slider" style="--slider-accent:#fb923c; --slider-glow:rgba(251,146,60,0.7);" />
+                  <div class="flex justify-between text-[11px] text-slate-500 tabular-nums"><span>06:00</span><span>10:30</span><span>15:00</span></div>
+                </div>
+
+                <div class="rounded-xl bg-slate-800/60 border border-slate-700/70 p-4 space-y-2.5">
+                  <div class="flex items-center justify-between">
+                    <label for="dinnerSlider" class="text-sm font-medium text-slate-200">
+                      Последний приём (ужин)
+                      ${infoBtn('Плотный приём пищи менее чем за 2 часа до сна повышает пульс и температуру тела из-за пищеварения, что снижает качество глубокого сна (N3).')}
+                    </label>
+                    <span id="dinnerVal" class="text-base font-bold text-orange-300 tabular-nums">${formatClock(state.meals.dinner)}</span>
+                  </div>
+                  <input id="dinnerSlider" type="range" min="15" max="23.5" step="0.25" value="${state.meals.dinner}" class="app-slider" style="--slider-accent:#fb923c; --slider-glow:rgba(251,146,60,0.7);" />
+                  <div class="flex justify-between text-[11px] text-slate-500 tabular-nums"><span>15:00</span><span>19:15</span><span>23:30</span></div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div class="rounded-xl bg-slate-800/50 border border-slate-700/60 p-3">
+                  <div class="text-[11px] text-slate-400">Общее пищевое окно</div>
+                  <div id="eatingWinVal" class="text-base font-bold text-white tabular-nums mt-0.5">${formatDuration(m.eatingWindow)}</div>
+                </div>
+                <div class="rounded-xl bg-slate-800/50 border border-slate-700/60 p-3">
+                  <div class="text-[11px] text-slate-400">Зона «Кухня закрыта» (за 3 ч до сна)</div>
+                  <div id="kitchenCloseVal" class="text-base font-bold text-orange-300 tabular-nums mt-0.5">с ${kitchenCloseStart} · пауза ${formatDuration(fastingWindow).replace(' мин', 'м')}</div>
+                </div>
+              </div>
+
+              <div id="mealsFeedback">
+                ${m.dinnerLate ? `
+                  <div class="rounded-xl bg-amber-500/15 border border-amber-400/40 p-3.5 text-xs text-amber-200 leading-relaxed">
+                    <strong>Поздний ужин (&lt; 2 ч до сна):</strong> активное переваривание повышает температуру тела и ночной пульс. Доля глубокого сна (N3) слегка снижена.
+                  </div>
+                ` : `
+                  <div class="rounded-xl bg-emerald-500/10 border border-emerald-400/25 p-3.5 text-xs text-emerald-200/90 leading-relaxed">
+                    Ужин завершается с хорошим запасом до сна — пищеварение не мешает ночному снижению пульса и восстановлению.
+                  </div>
+                `}
+              </div>
+
+              ${howItWorksCard('Время еды и биоритмы', [
+                'Здесь мы не считаем калории — для циркадного ритма важно именно время еды. Во время переваривания тело выделяет тепло и держит пульс выше обычного, хотя для глубокого сна ему нужно охладиться и замедлиться.',
+                'Правило «кухня закрыта за 2–3 часа до сна» помогает сердцу и ЖКТ отдыхать ночью, а стабильное окно питания (например, 10–12 часов) поддерживает ровный уровень энергии днём.'
+              ])}
+            </div>
+          `;
+        }
+
+        // ==================== 5. СВЕТ И ЭКРАНЫ ====================
+        else if (mod.id === 'light') {
+          const phoneOptions = [
+            { val: 0,  label: 'Выкл' },
+            { val: 15, label: '15 мин' },
+            { val: 30, label: '30 мин' },
+            { val: 60, label: '60 мин' },
+          ];
+          bodyHtml = `
+            <div class="space-y-3">
+              <!-- Дневной свет утром -->
+              <label class="flex items-start justify-between gap-4 rounded-xl bg-slate-800/60 border border-slate-700/70 p-3.5 cursor-pointer hover:border-slate-600 transition">
+                <div>
+                  <div class="text-sm font-medium text-slate-100">
+                    Дневной свет в первые 30–60 мин после подъёма
+                    ${infoBtn('Естественный свет на улице (даже в пасмурную погоду это 5 000–10 000+ люкс) даёт мозгу чёткий сигнал «день начался» и запускает обратный отсчёт до вечернего мелатонина.')}
+                  </div>
+                  <div class="text-xs text-slate-400 mt-0.5">Закрепляет циркадные часы и усиливает вечерний пик мелатонина (+8%).</div>
+                </div>
+                <input type="checkbox" data-light-toggle="morningLight" ${state.light.morningLight ? 'checked' : ''} class="w-4 h-4 mt-1 rounded accent-amber-400 cursor-pointer shrink-0" />
+              </label>
+
+              <!-- Залипание в телефоне сразу после пробуждения -->
+              <div class="rounded-xl bg-slate-800/60 border border-slate-700/70 p-3.5 space-y-3">
+                <div>
+                  <div class="text-sm font-medium text-slate-100">
+                    Залипание в телефоне сразу после пробуждения
+                    ${infoBtn('Яркость экрана телефона (100–200 люкс) слишком слаба, чтобы заменить дневной свет (10 000+ люкс) и сдвинуть вечерний мелатонин. Но лента новостей и соцсети в кровати продлевают утреннюю заторможенность, усиливают стрессовый кортизол и снижают индекс «Фокус утром».')}
+                  </div>
+                  <div class="text-xs text-slate-400 mt-0.5">
+                    Откладывает реальный дневной свет, поднимает утренний кортизол и снижает фокус (вечерний мелатонин не искажает).
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-4 gap-1.5">
+                  ${phoneOptions.map((opt) => {
+                    const active = state.light.morningPhoneMin === opt.val;
+                    return `
+                      <button type="button" data-phone-min="${opt.val}" class="py-1.5 px-2 rounded-lg border text-xs font-semibold transition cursor-pointer ${active ? (opt.val === 0 ? 'bg-slate-700 border-slate-500 text-white' : 'bg-rose-500/25 border-rose-400/60 text-rose-200') : 'bg-slate-900/60 border-slate-700 text-slate-400 hover:text-slate-200'}">
+                        ${opt.label}
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+
+              <!-- Экраны вечером -->
+              <label class="flex items-start justify-between gap-4 rounded-xl bg-slate-800/60 border border-slate-700/70 p-3.5 cursor-pointer hover:border-slate-600 transition">
+                <div>
+                  <div class="text-sm font-medium text-slate-100">
+                    Экраны / яркий свет за 1 час до сна
+                    ${infoBtn('Вечером сетчатка в десятки раз чувствительнее к синему спектру, чем утром. Яркий экран за час до сна обманывает мозг, прижимает выработку мелатонина и сдвигает засыпание примерно на 45 минут.')}
+                  </div>
+                  <div class="text-xs text-slate-400 mt-0.5">Подавляет амплитуду мелатонина (−28%) и смещает кривую вправо на ~45 мин.</div>
+                </div>
+                <input type="checkbox" data-light-toggle="eveningScreens" ${state.light.eveningScreens ? 'checked' : ''} class="w-4 h-4 mt-1 rounded accent-indigo-500 cursor-pointer shrink-0" />
+              </label>
+
+              <!-- Полная темнота (блэкаут) -->
+              <label class="flex items-start justify-between gap-4 rounded-xl bg-slate-800/60 border border-slate-700/70 p-3.5 cursor-pointer hover:border-slate-600 transition">
+                <div>
+                  <div class="text-sm font-medium text-slate-100">
+                    Полная темнота во время сна (блэкаут)
+                    ${infoBtn('Даже через закрытые веки утренний свет после 06:30 попадает на сетчатку, снижает остаточный мелатонин и дробит последние, самые важные циклы быстрого сна (REM).')}
+                  </div>
+                  <div class="text-xs text-slate-400 mt-0.5">Защищает утреннюю фазу REM, если вы просыпаетесь после 06:30.</div>
+                </div>
+                <input type="checkbox" data-light-toggle="blackout" ${state.light.blackout ? 'checked' : ''} class="w-4 h-4 mt-1 rounded accent-teal-400 cursor-pointer shrink-0" />
+              </label>
+
+              ${m.morningLightFrag ? `
+                <div class="rounded-xl bg-amber-500/15 border border-amber-400/40 p-3.5 text-xs text-amber-200 leading-relaxed">
+                  <strong>Свет мешает доспать утром:</strong> вы просыпаетесь после 06:30 без штор блэкаут — дневной свет подавляет утренний мелатонин и ухудшает фазу REM.
+                </div>
+              ` : ''}
+
+              ${howItWorksCard('Свет и экраны', [
+                'Свет — главный «дирижёр» внутренних часов. Утром яркий дневной свет на улице (или у открытого окна) заряжает бодростью и задаёт точное время вечерней сонливости. Вечером наоборот — яркие лампы и экраны в упор тормозят мелатонин.',
+                'Почему важно про телефон утром: сам по себе экран в постели не собьёт вечерний мелатонин, но он откладывает встречу с настоящим дневным светом, продлевает «туман в голове» и с первых минут перегружает мозг потоком раздражителей и стрессовым кортизолом.'
+              ])}
+            </div>
+          `;
+        }
+
+        // ==================== 6. КОРТИЗОЛ И СТРЕСС ====================
+        else if (mod.id === 'cortisol') {
+          const carPeak = formatClock(state.sleep.wakeTime + 0.6);
+          const focusStart = formatClock(state.sleep.wakeTime + 2.0);
+          const focusEnd = formatClock(state.sleep.wakeTime + 4.0);
+          const dipStart = formatClock(state.sleep.wakeTime + 7.0);
+          const dipEnd = formatClock(state.sleep.wakeTime + 8.0);
+
+          bodyHtml = `
+            <div class="space-y-4">
+              <!-- Уровень стресса (3 категории) -->
+              <div class="space-y-2">
+                <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Уровень стресса в течение дня
+                  ${infoBtn('Стресс влияет на сон в первую очередь через кортизол: при умеренном и сильном стрессе вечерний спад кортизола не происходит, и нервная система не может переключиться в режим глубокого отдыха.')}
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  ${STRESS_LEVELS.map((lvl) => {
+                    const active = state.cortisol.stress === lvl.id;
+                    const activeStyle = lvl.id === 'severe'
+                      ? 'bg-rose-500/20 border-rose-400/70 text-white'
+                      : (lvl.id === 'moderate'
+                        ? 'bg-amber-500/20 border-amber-400/70 text-white'
+                        : 'bg-cyan-500/20 border-cyan-400/60 text-white');
+                    return `
+                      <button type="button" data-stress-level="${lvl.id}" class="p-3 rounded-xl border text-left transition cursor-pointer ${active ? activeStyle : 'bg-slate-800/60 border-slate-700 text-slate-400 hover:text-slate-200'}">
+                        <div class="flex items-center justify-between gap-1">
+                          <span class="text-xs font-bold">${lvl.label}</span>
+                          ${infoBtn(lvl.tip)}
+                        </div>
+                        <div class="text-[11px] opacity-80 mt-0.5">${lvl.short}</div>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+
+              <!-- Вечерний стрессовый триггер -->
+              <label class="flex items-start justify-between gap-4 rounded-xl bg-slate-800/60 border border-slate-700/70 p-3.5 cursor-pointer hover:border-slate-600 transition">
+                <div>
+                  <div class="text-sm font-medium text-slate-100">
+                    Стрессовый триггер за 1–2 часа до сна
+                    ${infoBtn('Утренний стресс организм часто успевает переработать за день, а рабочие чаты, конфликт или тяжёлые новости прямо перед отбоем вызывают свежий выброс кортизола и адреналина, напрямую мешая уснуть.')}
+                  </div>
+                  <div class="text-xs text-slate-400 mt-0.5">Рабочие чаты, конфликт, тяжёлые новости — поднимает предсонный кортизол и задерживает засыпание.</div>
+                </div>
+                <input id="eveningTriggerCheck" type="checkbox" ${state.cortisol.eveningTrigger ? 'checked' : ''} class="w-4 h-4 mt-1 rounded accent-rose-500 cursor-pointer shrink-0" />
+              </label>
+
+              <!-- Индикаторы когнитивных окон -->
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div class="rounded-xl bg-slate-800/60 border border-cyan-500/30 p-3">
+                  <div class="text-[10px] text-cyan-300 font-semibold uppercase">
+                    Пик кортизола ${infoBtn('CAR (Cortisol Awakening Response) — естественный утренний подъём кортизола через 30–45 минут после пробуждения, который «включает» организм.')}
+                  </div>
+                  <div class="text-sm sm:text-base font-bold text-white tabular-nums mt-1">${carPeak}</div>
+                  <div class="text-[10px] text-slate-400 mt-0.5">+35 мин от подъёма</div>
+                </div>
+
+                <div class="rounded-xl bg-slate-800/60 border border-sky-500/30 p-3">
+                  <div class="text-[10px] text-sky-300 font-semibold uppercase">Пик концентрации</div>
+                  <div class="text-sm sm:text-base font-bold text-white tabular-nums mt-1">${focusStart}–${focusEnd}</div>
+                  <div class="text-[10px] text-slate-400 mt-0.5">Сложные задачи</div>
+                </div>
+
+                <div class="rounded-xl bg-slate-800/60 border border-violet-500/30 p-3">
+                  <div class="text-[10px] text-violet-300 font-semibold uppercase">
+                    Спад / сиеста ${infoBtn('Через 7–8 часов после подъёма происходит естественный циркадный провал бодрости. Короткий сон 15–20 минут в это окно перезагружает мозг без вреда для ночного сна.')}
+                  </div>
+                  <div class="text-sm sm:text-base font-bold text-white tabular-nums mt-1">${dipStart}–${dipEnd}</div>
+                  <div class="text-[10px] text-slate-400 mt-0.5">Окно сна 15–20м</div>
+                </div>
+
+                <div class="rounded-xl bg-slate-800/60 border border-emerald-500/30 p-3">
+                  <div class="text-[10px] text-emerald-300 font-semibold uppercase">Фокус утром</div>
+                  <div class="text-sm sm:text-base font-bold ${m.morningFocus >= 75 ? 'text-emerald-300' : 'text-amber-300'} tabular-nums mt-1">${m.morningFocus}%</div>
+                  <div class="text-[10px] text-slate-400 mt-0.5">Ясность утром</div>
+                </div>
+              </div>
+
+              ${state.cortisol.stress === 'severe' ? `
+                <div class="rounded-xl bg-rose-500/15 border border-rose-400/40 p-3.5 text-xs text-rose-200 leading-relaxed">
+                  <strong>Высокий вечерний кортизол (~${m.eveningCortisol}%):</strong> на графике видно, как кривая кортизола заходит на окно сна. Это даёт задержку засыпания, фрагментацию REM и риск раннего пробуждения за ${formatDuration(m.earlyWakeRisk)} до будильника.
+                </div>
+              ` : (state.cortisol.stress === 'moderate' || state.cortisol.eveningTrigger ? `
+                <div class="rounded-xl bg-amber-500/15 border border-amber-400/40 p-3.5 text-xs text-amber-200 leading-relaxed">
+                  <strong>Повышенный вечерний тонус (~${m.eveningCortisol}%):</strong> кортизол снижается медленнее нормы — это добавляет задержку засыпания и слегка сокращает глубокий сон (N3).
+                </div>
+              ` : `
+                <div class="rounded-xl bg-emerald-500/10 border border-emerald-400/25 p-3.5 text-xs text-emerald-200/90 leading-relaxed">
+                  Здоровая кривая кортизола: естественный бодрящий подъём утром и спокойный спад к вечеру — мелатонину ничто не мешает.
+                </div>
+              `)}
+
+              ${howItWorksCard('Кортизол, стресс и фокус', [
+                'Кортизол — это главный утренний «будильник»: его пик через 30–45 минут после подъёма запускает бодрость, а к вечеру он должен опуститься до минимума, чтобы освободить место для сна.',
+                'Лёгкий рабочий тонус сну не мешает. Но при умеренном и сильном стрессе (или рабочих чатах за час до сна) вечерняя кривая кортизола остаётся приподнятой: даже если мелатонин выработался, перевозбуждённая нервная система «перебивает» его сигнал, мешает уснуть и может разбудить раньше будильника.'
+              ])}
+            </div>
+          `;
+        }
+
+        // ==================== 7. СОЦИАЛЬНЫЙ ДЖЕТЛАГ ====================
+        else if (mod.id === 'jetlag') {
+          const shift = m.jetlagShift;
+          let tzText = 'Режимы будней и выходных почти совпадают — джетлага нет.';
+          if (shift >= 0.5 && shift < 1.5) {
+            tzText = `Лёгкий сдвиг (${shift.toFixed(1)} ч) ≈ перелёт на 1 часовой пояс. Обычно переносится спокойно.`;
+          } else if (shift >= 1.5) {
+            tzText = `Сдвиг середины сна ${shift.toFixed(1)} ч ≈ перелёт на ${shift.toFixed(1)} часовых пояса каждый понедельник!`;
+          }
+
+          bodyHtml = `
+            <div class="space-y-4">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="rounded-xl bg-slate-800/60 border border-slate-700/70 p-4 space-y-2.5">
+                  <div class="flex items-center justify-between">
+                    <label for="wkndBedSlider" class="text-sm font-medium text-slate-200">Отбой в выходные</label>
+                    <span id="wkndBedVal" class="text-base font-bold text-fuchsia-300 tabular-nums">${formatClock(state.jetlag.wkndBed)}</span>
+                  </div>
+                  <input id="wkndBedSlider" type="range" min="20" max="29" step="0.25" value="${state.jetlag.wkndBed}" class="app-slider" style="--slider-accent:#e879f9; --slider-glow:rgba(232,121,249,0.7);" />
+                  <div class="flex justify-between text-[11px] text-slate-500 tabular-nums"><span>20:00</span><span>00:30</span><span>05:00</span></div>
+                </div>
+
+                <div class="rounded-xl bg-slate-800/60 border border-slate-700/70 p-4 space-y-2.5">
+                  <div class="flex items-center justify-between">
+                    <label for="wkndWakeSlider" class="text-sm font-medium text-slate-200">Подъём в выходные</label>
+                    <span id="wkndWakeVal" class="text-base font-bold text-fuchsia-300 tabular-nums">${formatClock(state.jetlag.wkndWake)}</span>
+                  </div>
+                  <input id="wkndWakeSlider" type="range" min="28" max="38" step="0.25" value="${state.jetlag.wkndWake}" class="app-slider" style="--slider-accent:#e879f9; --slider-glow:rgba(232,121,249,0.7);" />
+                  <div class="flex justify-between text-[11px] text-slate-500 tabular-nums"><span>04:00</span><span>09:00</span><span>14:00</span></div>
+                </div>
+              </div>
+
+              <div id="jetlagFeedback" class="rounded-xl ${shift >= 1.5 ? 'bg-fuchsia-500/15 border-fuchsia-400/40 text-fuchsia-200' : 'bg-slate-800/50 border-slate-700/60 text-slate-300'} border p-3.5 text-xs sm:text-sm leading-relaxed">
+                <strong>Эквивалент перелёта:</strong> ${tzText}
+                ${infoBtn('Социальный джетлаг считается по разнице между серединой сна (midpoint) в будни и в выходные. Пунктирная рамка на графике показывает, куда «уезжает» ваш сон на выходных.')}
+              </div>
+
+              ${howItWorksCard('Социальный джетлаг', [
+                'Когда в будни вы встаёте в 07:00, а в субботу и воскресенье спите до 11:00, ваши внутренние часы воспринимают это точно так же, как перелёт на несколько часовых поясов на запад, а в понедельник утром — резкий перелёт обратно.',
+                'Даже если в выходные вы «отоспались» по часам, в воскресенье вечером уснуть вовремя не получается, а в понедельник утром организм ещё живёт в глубокой ночи. Самый мягкий вариант — сдвигать подъём в выходные не больше чем на 1–1.5 часа.'
+              ])}
+            </div>
+          `;
+        }
+
+        els.moduleDetailContainer.innerHTML = headerHtml + offBanner + bodyHtml;
+        bindDetailControlEvents();
+      }
+
+      /** Привязка обработчиков к элементам активной панели */
+      function bindDetailControlEvents() {
+        const c = els.moduleDetailContainer;
+
+        // 1. Сон
+        const bedSlider = c.querySelector('#bedtimeSlider');
+        const wakeSlider = c.querySelector('#wakeSlider');
+        if (bedSlider) {
+          bedSlider.addEventListener('input', (e) => {
+            state.sleep.bedtime = parseFloat(e.target.value);
+            if (state.sleep.wakeTime < state.sleep.bedtime + 1) {
+              state.sleep.wakeTime = Math.min(37, state.sleep.bedtime + 1);
+              if (wakeSlider) wakeSlider.value = state.sleep.wakeTime;
+            }
+            refreshAll(false);
+          });
+        }
+        if (wakeSlider) {
+          wakeSlider.addEventListener('input', (e) => {
+            state.sleep.wakeTime = parseFloat(e.target.value);
+            if (state.sleep.bedtime > state.sleep.wakeTime - 1) {
+              state.sleep.bedtime = Math.max(20, state.sleep.wakeTime - 1);
+              if (bedSlider) bedSlider.value = state.sleep.bedtime;
+            }
+            refreshAll(false);
+          });
+        }
+        c.querySelectorAll('[data-chrono]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.sleep.chronotype = parseFloat(btn.dataset.chrono);
+            refreshAll(true);
+          });
+        });
+        c.querySelectorAll('[data-sleep-preset]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const [b, w, ch] = btn.dataset.sleepPreset.split(',').map(Number);
+            state.sleep.bedtime = b;
+            state.sleep.wakeTime = w;
+            state.sleep.chronotype = ch;
+            refreshAll(true);
+          });
+        });
+
+        // 2. Физ. нагрузки
+        const workoutPeakCheck = c.querySelector('#workoutPeakCheck');
+        if (workoutPeakCheck) {
+          workoutPeakCheck.addEventListener('change', (e) => {
+            state.workout.showPeakWindow = e.target.checked;
+            refreshAll(true);
+          });
+        }
+        const trainingEnabledCheck = c.querySelector('#trainingEnabledCheck');
+        if (trainingEnabledCheck) {
+          trainingEnabledCheck.addEventListener('change', (e) => {
+            state.workout.trainingEnabled = e.target.checked;
+            refreshAll(true);
+          });
+        }
+        const wStartSl = c.querySelector('#workoutStartSlider');
+        const wEndSl = c.querySelector('#workoutEndSlider');
+        if (wStartSl) {
+          wStartSl.addEventListener('input', (e) => {
+            state.workout.start = parseFloat(e.target.value);
+            if (state.workout.end < state.workout.start + 0.5) {
+              state.workout.end = Math.min(24.5, state.workout.start + 0.5);
+              if (wEndSl) wEndSl.value = state.workout.end;
+            }
+            refreshAll(false);
+          });
+        }
+        if (wEndSl) {
+          wEndSl.addEventListener('input', (e) => {
+            let val = parseFloat(e.target.value);
+            if (val < state.workout.start + 0.5) {
+              val = Math.min(24.5, state.workout.start + 0.5);
+              e.target.value = val;
+            }
+            state.workout.end = val;
+            refreshAll(false);
+          });
+        }
+        c.querySelectorAll('[data-workout-type]').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            if (e.target.closest('[data-tip]')) return;
+            state.workout.type = btn.dataset.workoutType;
+            refreshAll(true);
+          });
+        });
+
+        // Физическая работа
+        const workEnabledCheck = c.querySelector('#workEnabledCheck');
+        if (workEnabledCheck) {
+          workEnabledCheck.addEventListener('change', (e) => {
+            state.workout.workEnabled = e.target.checked;
+            refreshAll(true);
+          });
+        }
+        const workStartSl = c.querySelector('#workStartSlider');
+        const workEndSl = c.querySelector('#workEndSlider');
+        if (workStartSl) {
+          workStartSl.addEventListener('input', (e) => {
+            state.workout.workStart = parseFloat(e.target.value);
+            if (state.workout.workEnd < state.workout.workStart + 1.0) {
+              state.workout.workEnd = Math.min(23.5, state.workout.workStart + 1.0);
+              if (workEndSl) workEndSl.value = state.workout.workEnd;
+            }
+            refreshAll(false);
+          });
+        }
+        if (workEndSl) {
+          workEndSl.addEventListener('input', (e) => {
+            let val = parseFloat(e.target.value);
+            if (val < state.workout.workStart + 1.0) {
+              val = Math.min(23.5, state.workout.workStart + 1.0);
+              e.target.value = val;
+            }
+            state.workout.workEnd = val;
+            refreshAll(false);
+          });
+        }
+        c.querySelectorAll('[data-work-load]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.workout.workLoad = btn.dataset.workLoad;
+            refreshAll(true);
+          });
+        });
+
+        // 3. Кофеин
+        const addCafBtn = c.querySelector('#addCaffeineBtn');
+        if (addCafBtn) {
+          addCafBtn.addEventListener('click', () => {
+            if (state.caffeine.doses.length >= 4) return;
+            const defaults = [9.5, 13.5, 16.5, 19.0];
+            const t = defaults[state.caffeine.doses.length] || 16.0;
+            state.caffeine.doses.push({
+              id: Date.now(),
+              time: t,
+              drinkId: 'cappuccino',
+              mg: 80,
+              label: 'Капучино',
+            });
+            refreshAll(true);
+          });
+        }
+        c.querySelectorAll('[data-remove-dose]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = Number(btn.dataset.removeDose);
+            state.caffeine.doses = state.caffeine.doses.filter((d) => d.id !== id);
+            refreshAll(true);
+          });
+        });
+        c.querySelectorAll('[data-dose-time]').forEach((sl) => {
+          sl.addEventListener('input', (e) => {
+            const id = Number(sl.dataset.doseTime);
+            const dose = state.caffeine.doses.find((d) => d.id === id);
+            if (dose) dose.time = parseFloat(e.target.value);
+            refreshAll(false);
+          });
+        });
+        c.querySelectorAll('[data-dose-drink]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const [idStr, drinkId] = btn.dataset.doseDrink.split(':');
+            const dose = state.caffeine.doses.find((d) => d.id === Number(idStr));
+            const drink = CAFFEINE_DRINKS.find((x) => x.id === drinkId);
+            if (dose && drink) {
+              dose.drinkId = drink.id;
+              dose.mg = drink.mg;
+              dose.label = drink.label;
+            }
+            refreshAll(true);
+          });
+        });
+
+        // 4. Питание
+        const brSl = c.querySelector('#breakfastSlider');
+        const dinSl = c.querySelector('#dinnerSlider');
+        if (brSl) {
+          brSl.addEventListener('input', (e) => {
+            state.meals.breakfast = parseFloat(e.target.value);
+            refreshAll(false);
+          });
+        }
+        if (dinSl) {
+          dinSl.addEventListener('input', (e) => {
+            state.meals.dinner = parseFloat(e.target.value);
+            refreshAll(false);
+          });
+        }
+
+        // 5. Свет и экраны
+        c.querySelectorAll('[data-light-toggle]').forEach((chk) => {
+          chk.addEventListener('change', (e) => {
+            state.light[chk.dataset.lightToggle] = e.target.checked;
+            refreshAll(true);
+          });
+        });
+        c.querySelectorAll('[data-phone-min]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const val = Number(btn.dataset.phoneMin);
+            state.light.morningPhoneMin = val;
+            state.light.morningPhone = val > 0;
+            refreshAll(true);
+          });
+        });
+
+        // 6. Кортизол и стресс
+        c.querySelectorAll('[data-stress-level]').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            if (e.target.closest('[data-tip]')) return;
+            state.cortisol.stress = btn.dataset.stressLevel;
+            refreshAll(true);
+          });
+        });
+        const evTrig = c.querySelector('#eveningTriggerCheck');
+        if (evTrig) {
+          evTrig.addEventListener('change', (e) => {
+            state.cortisol.eveningTrigger = e.target.checked;
+            refreshAll(true);
+          });
+        }
+
+        // 7. Социальный джетлаг
+        const wbSl = c.querySelector('#wkndBedSlider');
+        const wwSl = c.querySelector('#wkndWakeSlider');
+        if (wbSl) {
+          wbSl.addEventListener('input', (e) => {
+            state.jetlag.wkndBed = parseFloat(e.target.value);
+            if (state.jetlag.wkndWake < state.jetlag.wkndBed + 1) {
+              state.jetlag.wkndWake = Math.min(38, state.jetlag.wkndBed + 1);
+              if (wwSl) wwSl.value = state.jetlag.wkndWake;
+            }
+            refreshAll(false);
+          });
+        }
+        if (wwSl) {
+          wwSl.addEventListener('input', (e) => {
+            state.jetlag.wkndWake = parseFloat(e.target.value);
+            if (state.jetlag.wkndBed > state.jetlag.wkndWake - 1) {
+              state.jetlag.wkndBed = Math.max(20, state.jetlag.wkndWake - 1);
+              if (wbSl) wbSl.value = state.jetlag.wkndBed;
+            }
+            refreshAll(false);
+          });
+        }
+      }
+
+      /** Мягкое обновление подписей во время перетаскивания ползунков (без потери фокуса) */
+      function updateLiveLabelsInDetail(m) {
+        const c = els.moduleDetailContainer;
+        const mod = state.selectedModule;
+        const headerSub = c.querySelector('#detailHeaderSub');
+        if (headerSub) headerSub.textContent = getModuleSubtitle(mod, m);
+
+        if (mod === 'sleep') {
+          const b = c.querySelector('#bedtimeVal');
+          const w = c.querySelector('#wakeVal');
+          const p = c.querySelector('#sleepPeakLabel');
+          const ph = c.querySelector('#sleepPhasesInline');
+          if (b) b.textContent = formatClock(state.sleep.bedtime);
+          if (w) w.textContent = formatClock(state.sleep.wakeTime);
+          if (p) p.textContent = `Пик мелатонина ~${formatClock(m.peakHour)}`;
+          if (ph) ph.textContent = `N3: ${m.n3Pct}% · REM: ${m.remPct}%`;
+        } else if (mod === 'workout') {
+          const ws = c.querySelector('#workoutStartVal');
+          const we = c.querySelector('#workoutEndVal');
+          const wd = c.querySelector('#workoutDurBadge');
+          const wrks = c.querySelector('#workStartVal');
+          const wrke = c.querySelector('#workEndVal');
+          if (ws) ws.textContent = formatClock(state.workout.start);
+          if (we) we.textContent = formatClock(state.workout.end);
+          if (wd) wd.textContent = formatDuration(m.workoutDuration);
+          if (wrks) wrks.textContent = formatClock(state.workout.workStart);
+          if (wrke) wrke.textContent = formatClock(state.workout.workEnd);
+        } else if (mod === 'caffeine') {
+          state.caffeine.doses.forEach((d) => {
+            const lbl = c.querySelector(`[data-dose-time-label="${d.id}"]`);
+            if (lbl) lbl.textContent = formatClock(d.time);
+          });
+          const atBed = c.querySelector('#caffeineAtBedLabel');
+          if (atBed) {
+            atBed.textContent = `${Math.round(m.caffeineAtBed)} мг`;
+            atBed.className = `${m.caffeineHigh ? 'text-amber-400' : 'text-emerald-300'} tabular-nums text-sm ml-1`;
+          }
+        } else if (mod === 'meals') {
+          const bv = c.querySelector('#breakfastVal');
+          const dv = c.querySelector('#dinnerVal');
+          const ew = c.querySelector('#eatingWinVal');
+          const kc = c.querySelector('#kitchenCloseVal');
+          if (bv) bv.textContent = formatClock(state.meals.breakfast);
+          if (dv) dv.textContent = formatClock(state.meals.dinner);
+          if (ew) ew.textContent = formatDuration(m.eatingWindow);
+          if (kc) kc.textContent = `с ${formatClock(state.sleep.bedtime - 3)} · пауза ${formatDuration(24 - m.eatingWindow).replace(' мин', 'м')}`;
+        } else if (mod === 'jetlag') {
+          const wb = c.querySelector('#wkndBedVal');
+          const ww = c.querySelector('#wkndWakeVal');
+          if (wb) wb.textContent = formatClock(state.jetlag.wkndBed);
+          if (ww) ww.textContent = formatClock(state.jetlag.wkndWake);
+        }
+      }
+
+      function refreshAll(rerenderDetail = true) {
+        const m = computeAllMetrics();
+        lastMetrics = m;
+        renderNavigation(m);
+        renderMetricsAndStatus(m);
+        if (rerenderDetail) {
+          renderModuleDetail(m);
+        } else {
+          updateLiveLabelsInDetail(m);
+        }
+        if (!els.reportModal.classList.contains('hidden')) {
+          renderReportModal(m);
+        }
+        saveStateToHash();
+      }
+
+      // Делегирование переключения вкладок и тумблеров
+      function handleNavClick(e) {
+        const toggleEl = e.target.closest('[data-toggle-mod]');
+        if (toggleEl) {
+          e.stopPropagation();
+          const modId = toggleEl.dataset.toggleMod;
+          if (state[modId] && typeof state[modId].enabled === 'boolean') {
+            state[modId].enabled = !state[modId].enabled;
+            refreshAll(true);
+          }
+          return;
+        }
+        const selectEl = e.target.closest('[data-select-mod]');
+        if (selectEl) {
+          const modId = selectEl.dataset.selectMod;
+          if (state.selectedModule !== modId) {
+            state.selectedModule = modId;
+            hideInfoPopover();
+            refreshAll(true);
+          }
+        }
+      }
+
+      els.desktopSidebarList.addEventListener('click', handleNavClick);
+      els.mobileTabBar.addEventListener('click', handleNavClick);
+      els.moduleDetailContainer.addEventListener('click', (e) => {
+        const toggleEl = e.target.closest('[data-toggle-mod]');
+        if (toggleEl) {
+          const modId = toggleEl.dataset.toggleMod;
+          if (state[modId] && typeof state[modId].enabled === 'boolean') {
+            state[modId].enabled = !state[modId].enabled;
+            refreshAll(true);
+          }
+        }
+      });
+
+      // =========================================================================
+      // 5. ОТРИСОВКА 24-ЧАСОВОГО ГРАФИКА (HIGH-DPI CANVAS)
+      // =========================================================================
+
+      let geom = { padL: 34, padR: 14, padT: 24, padB: 26, w: 600, h: 240 };
+
+      function resizeCanvas() {
+        const rect = els.chartWrapper.getBoundingClientRect();
+        if (rect.width < 10 || rect.height < 10) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        els.canvas.width = Math.floor(rect.width * dpr);
+        els.canvas.height = Math.floor(rect.height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        geom = {
+          padL: rect.width < 460 ? 30 : 38,
+          padR: 14,
+          padT: 24,
+          padB: 26,
+          w: rect.width,
+          h: rect.height,
+        };
+      }
+
+      function timeToX(t) {
+        const plotW = geom.w - geom.padL - geom.padR;
+        return geom.padL + ((t - AXIS_START) / (AXIS_END - AXIS_START)) * plotW;
+      }
+
+      function xToTime(x) {
+        const plotW = geom.w - geom.padL - geom.padR;
+        const ratio = Math.min(1, Math.max(0, (x - geom.padL) / plotW));
+        return AXIS_START + ratio * (AXIS_END - AXIS_START);
+      }
+
+      function pctToY(pct) {
+        const plotH = geom.h - geom.padT - geom.padB;
+        return geom.padT + plotH - (pct / 100) * plotH;
+      }
+
+      function drawHatchedRect(x, y, w, h, fill, stroke) {
+        if (w <= 1 || h <= 1) return;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, y, w, h);
+        ctx.clip();
+        ctx.fillStyle = fill;
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 1;
+        for (let i = -h; i < w + h; i += 8) {
+          ctx.beginPath();
+          ctx.moveTo(x + i, y + h);
+          ctx.lineTo(x + i + h, y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawChart() {
+        const { w, h, padL, padR, padT, padB } = geom;
+        const plotH = h - padT - padB;
+        const baseY = padT + plotH;
+
+        ctx.clearRect(0, 0, w, h);
+
+        // 1. Сетка Y
+        ctx.font = '10px Inter, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        [0, 50, 100].forEach((lvl) => {
+          const y = pctToY(lvl);
+          ctx.beginPath();
+          ctx.moveTo(padL, y);
+          ctx.lineTo(w - padR, y);
+          ctx.strokeStyle = lvl === 0 ? 'rgba(148,163,184,0.22)' : 'rgba(148,163,184,0.08)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(148,163,184,0.55)';
+          ctx.fillText(`${lvl}%`, padL - 6, y);
+        });
+
+        // 2. Сетка X
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        const hourStep = w < 460 ? 4 : 3;
+        for (let hr = AXIS_START; hr <= AXIS_END; hr += hourStep) {
+          const x = timeToX(hr);
+          ctx.beginPath();
+          ctx.moveTo(x, padT);
+          ctx.lineTo(x, baseY);
+          ctx.strokeStyle = 'rgba(148,163,184,0.07)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(148,163,184,0.65)';
+          ctx.fillText(formatClock(hr), x, baseY + 7);
+        }
+
+        // 3. Фоновые зоны
+        // 3a. Окно пиковой силы (Физ. нагрузки)
+        if (state.workout.enabled && state.workout.showPeakWindow) {
+          getAxisSegments(anim.wakeTime + 6, anim.wakeTime + 10).forEach(([a, b]) => {
+            const x1 = timeToX(a);
+            const x2 = timeToX(b);
+            ctx.fillStyle = 'rgba(16, 185, 129, 0.10)';
+            ctx.fillRect(x1, padT, x2 - x1, plotH);
+            if (x2 - x1 > 46) {
+              ctx.font = '600 9.5px Inter, sans-serif';
+              ctx.fillStyle = 'rgba(110, 231, 183, 0.85)';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'top';
+              ctx.fillText('Пик силы', (x1 + x2) / 2, padT + 4);
+            }
+          });
+        }
+
+        // 3b. Полоса физической работы (нижняя полоса на шкале)
+        if (state.workout.enabled && state.workout.workEnabled) {
+          getAxisSegments(state.workout.workStart, state.workout.workEnd).forEach(([a, b]) => {
+            const x1 = timeToX(a);
+            const x2 = timeToX(b);
+            const barH = 14;
+            drawHatchedRect(
+              x1, baseY - barH, x2 - x1, barH,
+              state.workout.workLoad === 'heavy' ? 'rgba(56, 189, 248, 0.22)' : 'rgba(56, 189, 248, 0.12)',
+              'rgba(56, 189, 248, 0.35)'
+            );
+            if (x2 - x1 > 54) {
+              ctx.font = '600 9px Inter, sans-serif';
+              ctx.fillStyle = '#bae6fd';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText('Физ. работа', (x1 + x2) / 2, baseY - barH / 2);
+            }
+          });
+        }
+
+        // 3c. Интервал тренировки (акцентный блок)
+        if (state.workout.enabled && state.workout.trainingEnabled) {
+          getAxisSegments(state.workout.start, state.workout.end).forEach(([a, b]) => {
+            const x1 = timeToX(a);
+            const x2 = timeToX(b);
+            ctx.fillStyle = 'rgba(16, 185, 129, 0.24)';
+            ctx.fillRect(x1, padT, Math.max(4, x2 - x1), plotH);
+            ctx.strokeStyle = 'rgba(52, 211, 153, 0.7)';
+            ctx.lineWidth = 1.2;
+            ctx.strokeRect(x1, padT, Math.max(4, x2 - x1), plotH);
+          });
+        }
+
+        // 3d. Зоны кортизола (Фокус и Сиеста)
+        if (state.cortisol.enabled) {
+          getAxisSegments(anim.wakeTime + 2.0, anim.wakeTime + 4.0).forEach(([a, b]) => {
+            const x1 = timeToX(a);
+            const x2 = timeToX(b);
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.10)';
+            ctx.fillRect(x1, padT, x2 - x1, plotH);
+            if (x2 - x1 > 44) {
+              ctx.font = '600 9.5px Inter, sans-serif';
+              ctx.fillStyle = 'rgba(125, 211, 252, 0.85)';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'top';
+              ctx.fillText('Фокус', (x1 + x2) / 2, padT + 16);
+            }
+          });
+
+          getAxisSegments(anim.wakeTime + 7.0, anim.wakeTime + 8.0).forEach(([a, b]) => {
+            const x1 = timeToX(a);
+            const x2 = timeToX(b);
+            ctx.fillStyle = 'rgba(167, 139, 250, 0.12)';
+            ctx.fillRect(x1, padT, x2 - x1, plotH);
+            if (x2 - x1 > 34) {
+              ctx.font = '600 9px Inter, sans-serif';
+              ctx.fillStyle = 'rgba(196, 181, 253, 0.9)';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'top';
+              ctx.fillText('Спад', (x1 + x2) / 2, padT + 16);
+            }
+          });
+        }
+
+        // 3e. Зона «Кухня закрыта» (за 3 ч до сна)
+        if (state.meals.enabled) {
+          getAxisSegments(anim.bedtime - 3, anim.bedtime).forEach(([a, b]) => {
+            const x1 = timeToX(a);
+            const x2 = timeToX(b);
+            ctx.fillStyle = 'rgba(251, 146, 60, 0.10)';
+            ctx.fillRect(x1, padT, x2 - x1, plotH);
+            if (x2 - x1 > 55) {
+              ctx.font = '600 9px Inter, sans-serif';
+              ctx.fillStyle = 'rgba(253, 186, 116, 0.85)';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'bottom';
+              ctx.fillText('Кухня закрыта', (x1 + x2) / 2, baseY - 16);
+            }
+          });
+        }
+
+        // 4. Призрачное окно сна в выходные (Соц. джетлаг)
+        if (state.jetlag.enabled) {
+          const wBedX = timeToX(anim.wkndBed);
+          const wWakeX = timeToX(anim.wkndWake);
+          ctx.save();
+          ctx.fillStyle = 'rgba(232, 121, 249, 0.08)';
+          ctx.fillRect(wBedX, padT, Math.max(0, wWakeX - wBedX), plotH);
+          ctx.strokeStyle = 'rgba(232, 121, 249, 0.75)';
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash([5, 4]);
+          ctx.strokeRect(wBedX, padT + 1, Math.max(0, wWakeX - wBedX), plotH - 2);
+          ctx.restore();
+        }
+
+        // 5. Основное окно сна + штриховка задержки засыпания и риска раннего пробуждения
+        const bedX = timeToX(anim.bedtime);
+        const wakeX = timeToX(anim.wakeTime);
+        const effBedX = timeToX(anim.bedtime + anim.onsetDelay);
+        const effWakeX = timeToX(anim.wakeTime - anim.earlyWakeRisk);
+
+        const sleepGrad = ctx.createLinearGradient(0, padT, 0, baseY);
+        sleepGrad.addColorStop(0, 'rgba(45, 212, 191, 0.24)');
+        sleepGrad.addColorStop(1, 'rgba(45, 212, 191, 0.05)');
+        ctx.fillStyle = sleepGrad;
+        ctx.fillRect(effBedX, padT, Math.max(0, effWakeX - effBedX), plotH);
+
+        if (anim.onsetDelay > 0.04) {
+          drawHatchedRect(bedX, padT, Math.max(0, effBedX - bedX), plotH, 'rgba(244, 63, 94, 0.18)', 'rgba(244, 63, 94, 0.55)');
+        }
+        if (anim.earlyWakeRisk > 0.04) {
+          drawHatchedRect(effWakeX, padT, Math.max(0, wakeX - effWakeX), plotH, 'rgba(245, 158, 11, 0.18)', 'rgba(245, 158, 11, 0.55)');
+        }
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(45, 212, 191, 0.78)';
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(bedX, padT);
+        ctx.lineTo(bedX, baseY);
+        ctx.moveTo(wakeX, padT);
+        ctx.lineTo(wakeX, baseY);
+        ctx.stroke();
+        ctx.restore();
+
+        if (wakeX - bedX > 72) {
+          ctx.font = '600 10px Inter, sans-serif';
+          ctx.fillStyle = '#5eead4';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText(`Сон ${formatClock(anim.bedtime)}–${formatClock(anim.wakeTime)}`, (bedX + wakeX) / 2, padT - 5);
+        }
+
+        // 6. Кривая мелатонина (мягкий фон, не перегружающий главный экран)
+        ctx.beginPath();
+        ctx.moveTo(timeToX(AXIS_START), baseY);
+        for (let t = AXIS_START; t <= AXIS_END + 0.001; t += 0.15) {
+          const tc = Math.min(AXIS_END, t);
+          ctx.lineTo(timeToX(tc), pctToY(getMelatoninAt(tc, anim.chronotype, anim.melAmp, anim.melShift)));
+        }
+        ctx.lineTo(timeToX(AXIS_END), baseY);
+        ctx.closePath();
+
+        const melGrad = ctx.createLinearGradient(0, padT, 0, baseY);
+        melGrad.addColorStop(0, 'rgba(129, 140, 248, 0.22)');
+        melGrad.addColorStop(0.75, 'rgba(99, 102, 241, 0.06)');
+        melGrad.addColorStop(1, 'rgba(99, 102, 241, 0.0)');
+        ctx.fillStyle = melGrad;
+        ctx.fill();
+
+        ctx.save();
+        ctx.beginPath();
+        for (let t = AXIS_START; t <= AXIS_END + 0.001; t += 0.15) {
+          const tc = Math.min(AXIS_END, t);
+          const x = timeToX(tc);
+          const y = pctToY(getMelatoninAt(tc, anim.chronotype, anim.melAmp, anim.melShift));
+          if (t === AXIS_START) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = 'rgba(129, 140, 248, 0.65)';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.restore();
+
+        // 7. Кривая кортизола (с поднятым вечерним хвостом при стрессе)
+        if (state.cortisol.enabled) {
+          ctx.save();
+          ctx.beginPath();
+          for (let t = AXIS_START; t <= AXIS_END + 0.001; t += 0.15) {
+            const tc = Math.min(AXIS_END, t);
+            const x = timeToX(tc);
+            const y = pctToY(getCortisolAt(tc, anim.wakeTime));
+            if (t === AXIS_START) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = state.cortisol.stress === 'severe' ? '#fb7185' : '#22d3ee';
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash(state.cortisol.stress === 'light' ? [6, 3] : []);
+          ctx.shadowColor = state.cortisol.stress === 'severe' ? 'rgba(251, 113, 133, 0.55)' : 'rgba(34, 211, 238, 0.45)';
+          ctx.shadowBlur = 7;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 8. Кривая кофеина (масштаб 300 мг = 100%)
+        if (state.caffeine.enabled && state.caffeine.doses.length > 0) {
+          ctx.save();
+          ctx.beginPath();
+          for (let t = AXIS_START; t <= AXIS_END + 0.001; t += 0.12) {
+            const tc = Math.min(AXIS_END, t);
+            const mg = getCaffeineAt(tc);
+            const x = timeToX(tc);
+            const y = pctToY(Math.min(100, (mg / 300) * 100));
+            if (t === AXIS_START) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = '#f59e0b';
+          ctx.lineWidth = 2.1;
+          ctx.shadowColor = 'rgba(245, 158, 11, 0.5)';
+          ctx.shadowBlur = 7;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 9. Событийные маркеры на временной оси
+        const drawMarker = (axisT, emoji, color, yOffset = 0) => {
+          if (axisT < AXIS_START || axisT > AXIS_END) return;
+          const x = timeToX(axisT);
+          const y = baseY - 12 - yOffset;
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(x, y + 8);
+          ctx.lineTo(x, baseY);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(x, y, 9, 0, Math.PI * 2);
+          ctx.fillStyle = '#0f172a';
+          ctx.fill();
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = color;
+          ctx.stroke();
+
+          ctx.font = '10px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(emoji, x, y + 0.5);
+          ctx.restore();
+        };
+
+        if (state.workout.enabled && state.workout.trainingEnabled) {
+          drawMarker(clockToAxis((state.workout.start + state.workout.end) / 2), '🏋️', '#10b981', 16);
+        }
+        if (state.caffeine.enabled) {
+          state.caffeine.doses.forEach((d) => {
+            drawMarker(clockToAxis(d.time), '☕', '#f59e0b', 34);
+          });
+        }
+        if (state.meals.enabled) {
+          drawMarker(clockToAxis(state.meals.breakfast), '🍳', '#fb923c', 16);
+          drawMarker(clockToAxis(state.meals.dinner), '🍽️', '#fb923c', 16);
+        }
+        if (state.light.enabled) {
+          const phoneDelayH = state.light.morningPhoneMin > 0 ? state.light.morningPhoneMin / 60 : 0;
+          if (state.light.morningPhoneMin > 0) {
+            drawMarker(anim.wakeTime + 0.15, '📱', '#fb7185', 34);
+          }
+          if (state.light.morningLight) {
+            drawMarker(anim.wakeTime + 0.45 + phoneDelayH, '☀️', '#facc15', 16);
+          }
+        }
+
+        // 10. Вертикальный курсор (crosshair)
+        if (pointer.active && pointer.time !== null) {
+          const px = timeToX(pointer.time);
+          const melY = pctToY(getMelatoninAt(pointer.time, anim.chronotype, anim.melAmp, anim.melShift));
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(px, padT);
+          ctx.lineTo(px, baseY);
+          ctx.strokeStyle = 'rgba(226, 232, 240, 0.4)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(px, melY, 5, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+          ctx.lineWidth = 2.2;
+          ctx.strokeStyle = '#6366f1';
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      function animate() {
+        const lerp = 0.22;
+        const m = lastMetrics || computeAllMetrics();
+        anim.bedtime += (state.sleep.bedtime - anim.bedtime) * lerp;
+        anim.wakeTime += (state.sleep.wakeTime - anim.wakeTime) * lerp;
+        anim.chronotype += (state.sleep.chronotype - anim.chronotype) * lerp;
+        anim.melAmp += (m.melAmp - anim.melAmp) * lerp;
+        anim.melShift += (m.melShift - anim.melShift) * lerp;
+        anim.onsetDelay += (m.onsetDelay - anim.onsetDelay) * lerp;
+        anim.earlyWakeRisk += (m.earlyWakeRisk - anim.earlyWakeRisk) * lerp;
+        anim.wkndBed += (state.jetlag.wkndBed - anim.wkndBed) * lerp;
+        anim.wkndWake += (state.jetlag.wkndWake - anim.wkndWake) * lerp;
+
+        drawChart();
+        requestAnimationFrame(animate);
+      }
+
+      // =========================================================================
+      // 6. ТУЛТИП ГРАФИКА (МЫШЬ И СЕНСОР)
+      // =========================================================================
+
+      function updatePointer(clientX) {
+        const rect = els.chartWrapper.getBoundingClientRect();
+        const x = clientX - rect.left;
+        const t = Math.round(xToTime(x) * 4) / 4; // шаг 15 мин
+        pointer.active = true;
+        pointer.time = t;
+
+        const m = lastMetrics || computeAllMetrics();
+        const mel = Math.round(getMelatoninAt(t, state.sleep.chronotype, m.melAmp, m.melShift));
+
+        const zones = [];
+        if (t >= state.sleep.bedtime && t <= state.sleep.wakeTime) {
+          if (t < state.sleep.bedtime + m.onsetDelay) zones.push('Задержка засыпания');
+          else if (t > state.sleep.wakeTime - m.earlyWakeRisk) zones.push('Риск раннего подъёма');
+          else zones.push('Сон');
+        }
+        if (state.workout.enabled && state.workout.trainingEnabled) {
+          if (getAxisSegments(state.workout.start, state.workout.end).some(([a, b]) => t >= a && t <= b)) {
+            zones.push(`Тренировка (${m.wType.label})`);
+          }
+        }
+        if (state.workout.enabled && state.workout.workEnabled) {
+          if (getAxisSegments(state.workout.workStart, state.workout.workEnd).some(([a, b]) => t >= a && t <= b)) {
+            zones.push('Физ. работа');
+          }
+        }
+        if (state.workout.enabled && state.workout.showPeakWindow) {
+          if (getAxisSegments(state.sleep.wakeTime + 6, state.sleep.wakeTime + 10).some(([a, b]) => t >= a && t <= b)) {
+            zones.push('Пик силы');
+          }
+        }
+        if (state.cortisol.enabled) {
+          if (getAxisSegments(state.sleep.wakeTime + 2, state.sleep.wakeTime + 4).some(([a, b]) => t >= a && t <= b)) {
+            zones.push('Пик концентрации');
+          }
+          if (getAxisSegments(state.sleep.wakeTime + 7, state.sleep.wakeTime + 8).some(([a, b]) => t >= a && t <= b)) {
+            zones.push('Дневной спад');
+          }
+        }
+        if (state.meals.enabled) {
+          if (getAxisSegments(state.sleep.bedtime - 3, state.sleep.bedtime).some(([a, b]) => t >= a && t <= b)) {
+            zones.push('Кухня закрыта');
+          }
+        }
+
+        const rows = [
+          `<div class="flex justify-between gap-4 border-b border-slate-800 pb-1"><span class="text-slate-400">Время</span><span class="font-bold text-white tabular-nums">${formatClock(t)}</span></div>`,
+          `<div class="flex justify-between gap-4"><span class="text-slate-400">Мелатонин</span><span class="font-semibold text-indigo-300 tabular-nums">${mel}%</span></div>`,
+        ];
+
+        if (state.cortisol.enabled) {
+          rows.push(`<div class="flex justify-between gap-4"><span class="text-slate-400">Кортизол</span><span class="font-semibold text-cyan-300 tabular-nums">${Math.round(getCortisolAt(t, state.sleep.wakeTime))}%</span></div>`);
+        }
+        if (state.caffeine.enabled) {
+          rows.push(`<div class="flex justify-between gap-4"><span class="text-slate-400">Кофеин</span><span class="font-semibold text-amber-300 tabular-nums">${Math.round(getCaffeineAt(t))} мг</span></div>`);
+        }
+        if (zones.length > 0) {
+          rows.push(`<div class="pt-1 border-t border-slate-800 text-[10px] text-teal-300 font-medium">${zones.join(' · ')}</div>`);
+        }
+
+        els.chartTooltip.innerHTML = rows.join('');
+
+        const tipW = els.chartTooltip.offsetWidth || 175;
+        const leftPos = x + 14 + tipW > rect.width ? Math.max(8, x - tipW - 14) : Math.max(8, x + 14);
+        els.chartTooltip.style.left = `${leftPos}px`;
+        els.chartTooltip.style.opacity = '1';
+      }
+
+      function hidePointer() {
+        pointer.active = false;
+        pointer.time = null;
+        els.chartTooltip.style.opacity = '0';
+      }
+
+      els.chartWrapper.addEventListener('mousemove', (e) => updatePointer(e.clientX));
+      els.chartWrapper.addEventListener('mouseleave', hidePointer);
+      els.chartWrapper.addEventListener('touchstart', (e) => {
+        if (e.touches.length > 0) updatePointer(e.touches[0].clientX);
+      }, { passive: true });
+      els.chartWrapper.addEventListener('touchmove', (e) => {
+        if (e.touches.length > 0) updatePointer(e.touches[0].clientX);
+      }, { passive: true });
+      els.chartWrapper.addEventListener('touchend', hidePointer);
+
+      // =========================================================================
+      // 7. URL-ХЭШ, СБРОС И КОПИРОВАНИЕ СВОДКИ
+      // =========================================================================
+
+      function saveStateToHash() {
+        try {
+          const payload = JSON.stringify(state);
+          const encoded = btoa(unescape(encodeURIComponent(payload)));
+          const hash = `#s=${encoded}`;
+          if (window.location.hash !== hash) {
+            history.replaceState(null, '', hash);
+          }
+        } catch (err) {}
+      }
+
+      function loadStateFromHash() {
+        try {
+          const raw = window.location.hash;
+          if (!raw || !raw.startsWith('#s=')) return;
+          const jsonStr = decodeURIComponent(escape(atob(raw.slice(3))));
+          const parsed = JSON.parse(jsonStr);
+          const def = createDefaultState();
+
+          state = {
+            ...def,
+            selectedModule: parsed.selectedModule || def.selectedModule,
+            sleep: { ...def.sleep, ...(parsed.sleep || {}) },
+            workout: { ...def.workout, ...(parsed.workout || {}) },
+            caffeine: { ...def.caffeine, ...(parsed.caffeine || {}) },
+            meals: { ...def.meals, ...(parsed.meals || {}) },
+            light: { ...def.light, ...(parsed.light || {}) },
+            cortisol: { ...def.cortisol, ...(parsed.cortisol || {}) },
+            jetlag: { ...def.jetlag, ...(parsed.jetlag || {}) },
+          };
+
+          // Совместимость со старым форматом morningPhone
+          if (state.light.morningPhone && state.light.morningPhoneMin === 0) {
+            state.light.morningPhoneMin = 30;
+          } else if (!state.light.morningPhone && parsed.light && parsed.light.morningPhone === false) {
+            state.light.morningPhoneMin = 0;
+          }
+
+          anim.bedtime = state.sleep.bedtime;
+          anim.wakeTime = state.sleep.wakeTime;
+          anim.chronotype = state.sleep.chronotype;
+          anim.wkndBed = state.jetlag.wkndBed;
+          anim.wkndWake = state.jetlag.wkndWake;
+        } catch (err) {}
+      }
+
+      function showToast(msg) {
+        els.toastText.textContent = msg;
+        els.toast.classList.remove('opacity-0', 'translate-y-12');
+        els.toast.classList.add('opacity-100', 'translate-y-0');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          els.toast.classList.add('opacity-0', 'translate-y-12');
+          els.toast.classList.remove('opacity-100', 'translate-y-0');
+        }, 2300);
+      }
+
+      function copyToClipboard(text, successMsg) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+
+        let ok = false;
+        try {
+          ok = document.execCommand('copy');
+        } catch (err) {
+          ok = false;
+        }
+        document.body.removeChild(ta);
+
+        if (ok) {
+          showToast(successMsg);
+        } else if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text)
+            .then(() => showToast(successMsg))
+            .catch(() => showToast('Не удалось скопировать'));
+        } else {
+          showToast('Не удалось скопировать');
+        }
+      }
+
+      function copyReportText() {
+        const m = lastMetrics || computeAllMetrics();
+        const lines = [
+          `🌙 Симулятор сна — мой отчёт (${m.sleepScore}/100):`,
+          `• Статус: ${m.status}`,
+          `• Чистый сон: ${formatDuration(m.effectiveDuration)} (окно ${formatClock(state.sleep.bedtime)}–${formatClock(state.sleep.wakeTime)}, ${getChronoName(state.sleep.chronotype)})`,
+          `• Фазы: N3 ~${formatDuration(m.n3Hours)} (${m.n3Pct}%), REM ~${formatDuration(m.remHours)} (${m.remPct}%)`,
+          `• Покрытие пика мелатонина: ${m.melatoninCoverage}%`,
+        ];
+
+        if (m.onsetDelay > 0.05 || m.earlyWakeRisk > 0.05) {
+          lines.push(`• Потери окна: задержка +${Math.round(m.onsetDelay * 60)} мин, риск раннего подъёма −${Math.round(m.earlyWakeRisk * 60)} мин`);
+        }
+        if (state.cortisol.enabled) {
+          const sObj = STRESS_LEVELS.find((x) => x.id === state.cortisol.stress) || STRESS_LEVELS[0];
+          lines.push(`• Стресс и кортизол: ${sObj.label}${state.cortisol.eveningTrigger ? ' + вечерний триггер' : ''} (фокус утром ${m.morningFocus}%)`);
+        }
+        if (state.workout.enabled) {
+          if (state.workout.trainingEnabled) {
+            lines.push(`• Тренировка: ${m.wType.label}, ${formatClock(state.workout.start)}–${formatClock(state.workout.end)}`);
+          }
+          if (state.workout.workEnabled) {
+            lines.push(`• Физ. работа: ${formatClock(state.workout.workStart)}–${formatClock(state.workout.workEnd)} (${state.workout.workLoad === 'heavy' ? 'тяжёлая' : 'умеренная'})`);
+          }
+        }
+        if (state.caffeine.enabled) {
+          const totalMg = state.caffeine.doses.reduce((s, d) => s + d.mg, 0);
+          lines.push(`• Кофеин: ${totalMg} мг (к отбою ~${Math.round(m.caffeineAtBed)} мг)`);
+        }
+        if (state.meals.enabled) {
+          lines.push(`• Питание: ${formatClock(state.meals.breakfast)}–${formatClock(state.meals.dinner)} (окно ${formatDuration(m.eatingWindow)})`);
+        }
+        if (state.light.enabled) {
+          const lightParts = [];
+          if (state.light.morningPhoneMin > 0) lightParts.push(`телефон утром ${state.light.morningPhoneMin} мин`);
+          if (state.light.eveningScreens) lightParts.push('экраны вечером');
+          if (!state.light.blackout) lightParts.push('без блэкаута');
+          lines.push(`• Свет: ${lightParts.length ? lightParts.join(', ') : 'оптимальный режим'}`);
+        }
+        if (state.jetlag.enabled) {
+          lines.push(`• Соц. джетлаг: сдвиг ${m.jetlagShift.toFixed(1)} ч (выходные ${formatClock(state.jetlag.wkndBed)}–${formatClock(state.jetlag.wkndWake)})`);
+        }
+        if (m.recommendations.length > 0) {
+          lines.push(`🎯 Совет: ${m.recommendations[0]}`);
+        }
+
+        copyToClipboard(lines.join('\n'), 'Текст отчёта скопирован!');
+      }
+
+      function copyShareLink() {
+        saveStateToHash();
+        const url = window.location.href;
+        copyToClipboard(url, 'Ссылка с настройками скопирована!');
+      }
+
+      function openReportModal() {
+        hideInfoPopover();
+        renderReportModal(lastMetrics || computeAllMetrics());
+        els.reportModal.classList.remove('hidden');
+        els.reportModal.classList.add('flex');
+      }
+
+      function closeReportModal() {
+        els.reportModal.classList.add('hidden');
+        els.reportModal.classList.remove('flex');
+      }
+
+      function toggleMobileChart() {
+        mobileChartCollapsed = !mobileChartCollapsed;
+        els.chartCollapsible.classList.toggle('hidden', mobileChartCollapsed);
+        els.toggleChartIcon.style.transform = mobileChartCollapsed ? 'rotate(180deg)' : 'rotate(0deg)';
+        if (!mobileChartCollapsed) {
+          setTimeout(resizeCanvas, 50);
+        }
+      }
+
+      function resetAll() {
+        state = createDefaultState();
+        hideInfoPopover();
+        refreshAll(true);
+        showToast('Настройки сброшены');
+      }
+
+      els.openReportBtn.addEventListener('click', openReportModal);
+      els.closeReportBtn.addEventListener('click', closeReportModal);
+      els.reportModal.addEventListener('click', (e) => {
+        if (e.target === els.reportModal) closeReportModal();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !els.reportModal.classList.contains('hidden')) {
+          closeReportModal();
+        }
+      });
+      els.copyReportTextBtn.addEventListener('click', copyReportText);
+      els.copyShareLinkBtn.addEventListener('click', copyShareLink);
+      els.toggleChartMobileBtn.addEventListener('click', toggleMobileChart);
+      els.resetBtn.addEventListener('click', resetAll);
+
+      // =========================================================================
+      // 8. ИНИЦИАЛИЗАЦИЯ
+      // =========================================================================
+
+      const resizeObserver = new ResizeObserver(() => {
+        resizeCanvas();
+      });
+
+      window.addEventListener('load', () => {
+        loadStateFromHash();
+        resizeObserver.observe(els.chartWrapper);
+        resizeCanvas();
+        refreshAll(true);
+        animate();
+      });
+    })();
+  </script>
+</body>
+</html>
